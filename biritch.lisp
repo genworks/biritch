@@ -1833,7 +1833,11 @@
                 (+ (ps:@ location origin) "/prompt-lab/app?session=" (ps:chain q (get "session"))
                    "&table=" tt))
                (t
-                (+ (ps:@ location origin) (ps:@ location pathname) "?table=" tt)))))
+                (+ (ps:@ location origin) "/biritch?"
+                   (if (ps:chain q (get "backend"))
+                       (+ "backend=" (encode-u-r-i-component (ps:chain q (get "backend"))) "&")
+                       "")
+                   "table=" tt)))))
      (defun sync-ui ()
        (let* ((active (ps:chain document (query-selector "[data-br-table]")))
               (hero (ps:chain document (get-element-by-id "br-hero")))
@@ -2436,7 +2440,7 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
                       (htm (:div :class "br-score-row" (:span "Trick score") (:strong (fmt "+~d" (getf res :trick-score))))))
                     (when (plusp (or (getf res :game-bonus) 0))
                       (htm (:div :class "br-score-row"
-                             (:span (if (>= (getf res :game-bonus) 300) "Game bonus" "Part-score bonus"))
+                             (:span (str (if (>= (getf res :game-bonus) 300) "Game bonus" "Part-score bonus")))
                              (:strong (fmt "+~d" (getf res :game-bonus))))))
                     (when (plusp (or (getf res :slam-bonus) 0))
                       (htm (:div :class "br-score-row" (:span "Slam bonus") (:strong (fmt "+~d" (getf res :slam-bonus))))))
@@ -2600,7 +2604,7 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
                                                        :function-key :toggle-seat-bot
                                                        :arguments (list (br-seat-short st))
                                                        :form-controls (list (the act-key-control))))
-                                        (if comp? "Open seat" "Add Bot")))))))))))
+                                        (str (if comp? "Open seat" "Add Bot"))))))))))))
                ;; Auction Recap & Score History
                (:div
                  (:h3 "Auction & History")
