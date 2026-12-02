@@ -5,7 +5,9 @@ Contract Bridge in your browser, built as a modular `cl-lite` Gendl / Prompt Lab
 ## Features
 
 - **Complete Contract Bridge Engine**: Standard 52-card deck, 16-board Duplicate dealer and vulnerability rotation, full bidding auction (`1C`–`7NT`, Pass, Double, Redouble, passed-out hands, exact declarer and dummy determination), strict follow-suit card play, and exact Duplicate Bridge scoring (part-scores, games, small/grand slams, doubled/redoubled trick values, overtricks, insult bonuses, and NV/V undertrick penalties).
-- **SAYC-Inspired Computer AI**: Natural openings, responses, Stayman, overcalls, and doubles, plus sensible card play (4th-best/honor leads, 2nd hand low, 3rd hand high, cheap 4th-hand wins, ruffing, and weak-suit discards).
+- **SAYC-Inspired Computer AI & Lookahead Play**: Natural openings, responses, Stayman, Jacoby Transfers (`2D -> 2H`, `2H -> 2S`), Blackwood `4NT` Ace-asking, overcalls, and doubles, plus void-aware Monte Carlo lookahead card play bounded under 45 ms per play.
+- **Claim Tricks, 4-Hand Review & Auction Meanings**: Claim remaining tricks (instant in solo play, opponent Accept/Decline in multiplayer), compact end-of-hand 4-hand starting deal review with HCP, and hover/tap plain-English auction bid explanations.
+- **Duplicate or Rubber Bridge Scoring, Audio & Chat**: Switch between Duplicate scoring and classic Rubber Bridge (Below/Above-the-Line, automatic vulnerability, 500/700 Rubber bonuses, We/They score pad), subtle procedural WebAudio card sounds with Mute toggle, and live HTML-escaped Table Chat.
 - **Beginner-Friendly Learning Aids**:
   - **Hint** button in both Bidding and Card Play highlighting the suggested bid or card with a plain-English 1-sentence explanation of why.
   - **Undo / Take back** button in solo play against the computer to cleanly revert to your previous decision point.
