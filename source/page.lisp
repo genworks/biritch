@@ -191,6 +191,28 @@
 .br-guide-card p{margin:0 0 4px}
 .br-guide-card p:last-child{margin-bottom:0}
 
+/* Jumbo-Index Large Cards accessibility mode */
+.br-face-jumbo{display:none}
+.br-wrap.br-large-cards{max-width:1320px}
+.br-wrap.br-large-cards .br-face-std{display:none}
+.br-wrap.br-large-cards .br-face-jumbo{display:block}
+.br-wrap.br-large-cards .br-hand-fan{flex-wrap:wrap;row-gap:10px;padding:12px 6px 4px 48px}
+.br-wrap.br-large-cards .br-hand-south .br-card-btn{width:clamp(92px,8.2vw,114px);margin-left:-44px}
+.br-wrap.br-large-cards .br-hand-south .br-card-btn:first-child{margin-left:-44px}
+.br-wrap.br-large-cards .br-hand-north{padding-left:38px}
+.br-wrap.br-large-cards .br-hand-north .br-card-btn{width:clamp(76px,6.8vw,96px);margin-left:-34px}
+.br-wrap.br-large-cards .br-hand-north .br-card-btn:first-child{margin-left:-34px}
+.br-wrap.br-large-cards .br-trick-mat{width:min(420px,100%);min-height:275px}
+.br-wrap.br-large-cards .br-trick-card{width:clamp(78px,7.5vw,96px)}
+.br-wrap.br-large-cards .br-badge{font-size:14px;padding:5px 12px}
+.br-wrap.br-large-cards .br-badge-contract{font-size:15.5px}
+.br-wrap.br-large-cards .br-plaque{font-size:14.5px;padding:5px 12px}
+.br-wrap.br-large-cards .br-bid-area{width:min(520px,100%)}
+.br-wrap.br-large-cards .br-bid-btn{font-size:16px;min-height:44px}
+.br-wrap.br-large-cards .br-hint-box{font-size:15px;padding:10px 14px;width:min(520px,100%)}
+.br-wrap.br-large-cards .br-trick-banner{font-size:15px;padding:6px 14px}
+.br-wrap.br-large-cards .br-lt-item .br-card-svg{width:64px}
+
 /* Mobile responsiveness (zero horizontal overflow at 390px) */
 @media (max-width: 680px) {
   .br-wrap{padding:4px 4px 16px}
@@ -212,6 +234,20 @@
   .br-bid-btn{font-size:12px;min-height:30px;padding:3px 1px}
   .br-hero-fan .br-fan-item{width:54px;margin:0 -12px}
   .br-hero-banner{padding:20px 12px}
+  /* Mobile Large Cards: clean 2-row wrapped jumbo fan with zero horizontal overflow */
+  .br-wrap.br-large-cards .br-hand-fan{padding:8px 4px 4px 22px;row-gap:8px}
+  .br-wrap.br-large-cards .br-hand-south .br-card-btn{width:62px;margin-left:-18px}
+  .br-wrap.br-large-cards .br-hand-south .br-card-btn:first-child{margin-left:-18px}
+  .br-wrap.br-large-cards .br-hand-north{padding-left:20px}
+  .br-wrap.br-large-cards .br-hand-north .br-card-btn{width:54px;margin-left:-16px}
+  .br-wrap.br-large-cards .br-hand-north .br-card-btn:first-child{margin-left:-16px}
+  .br-wrap.br-large-cards .br-trick-mat{min-height:200px}
+  .br-wrap.br-large-cards .br-trick-card{width:58px}
+  .br-wrap.br-large-cards .br-badge{font-size:12.5px;padding:4px 8px}
+  .br-wrap.br-large-cards .br-plaque{font-size:12px;padding:3px 7px}
+  .br-wrap.br-large-cards .br-bid-btn{font-size:13.5px;min-height:36px}
+  .br-wrap.br-large-cards .br-hint-box{font-size:13.5px;padding:8px 10px}
+  .br-wrap.br-large-cards .br-trick-banner{font-size:13px;padding:5px 10px}
 }
 ")
 
@@ -276,14 +312,25 @@
                        (:catch (x) nil)))))
          (when root
            (let ((fc (eql (safe-get local-storage "biritch-4color") "1"))
-                 (btn (ps:chain document (get-element-by-id "br-4c-btn"))))
+                 (lc (eql (safe-get local-storage "biritch-large-cards") "1"))
+                 (btn4 (ps:chain document (get-element-by-id "br-4c-btn")))
+                 (btnl (ps:chain document (get-element-by-id "br-large-btn"))))
              (if fc
                  (ps:chain root class-list (add "br-four-color"))
                  (ps:chain root class-list (remove "br-four-color")))
-             (when btn
+             (when btn4
                (if fc
-                   (ps:chain btn class-list (add "br-active"))
-                   (ps:chain btn class-list (remove "br-active"))))))
+                   (ps:chain btn4 class-list (add "br-active"))
+                   (ps:chain btn4 class-list (remove "br-active")))
+               (ps:chain btn4 (set-attribute "aria-pressed" (if fc "true" "false"))))
+             (if lc
+                 (ps:chain root class-list (add "br-large-cards"))
+                 (ps:chain root class-list (remove "br-large-cards")))
+             (when btnl
+               (if lc
+                   (ps:chain btnl class-list (add "br-active"))
+                   (ps:chain btnl class-list (remove "br-active")))
+               (ps:chain btnl (set-attribute "aria-pressed" (if lc "true" "false"))))))
          (setf (ps:@ document title)
                (if (ps:chain document (query-selector ".br-my-turn"))
                    "Your turn - Biritch"
@@ -315,7 +362,19 @@
                  (when btn
                    (if now-on
                        (ps:chain btn class-list (add "br-active"))
-                       (ps:chain btn class-list (remove "br-active"))))))))
+                       (ps:chain btn class-list (remove "br-active")))
+                   (ps:chain btn (set-attribute "aria-pressed" (if now-on "true" "false"))))))))
+     (setf (ps:@ window br-toggle-large-cards)
+           (lambda ()
+             (let* ((root (ps:chain document (get-element-by-id "br-root")))
+                    (now-on (and root (ps:chain root class-list (toggle "br-large-cards")))))
+               (safe-set local-storage "biritch-large-cards" (if now-on "1" "0"))
+               (let ((btn (ps:chain document (get-element-by-id "br-large-btn"))))
+                 (when btn
+                   (if now-on
+                       (ps:chain btn class-list (add "br-active"))
+                       (ps:chain btn class-list (remove "br-active")))
+                   (ps:chain btn (set-attribute "aria-pressed" (if now-on "true" "false"))))))))
      (let ((k (ensure-keys))
            (q (ps:new (-u-r-l-search-params (ps:@ location search))))
            (nm (safe-get local-storage "biritch-name")))

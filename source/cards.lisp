@@ -336,8 +336,45 @@
       (format out "<circle cx='50' cy='70' r='13' fill='#fffdf8' stroke='url(#br-court-gold)' stroke-width='1.4'/>
 <use href='~a' x='41' y='61' width='18' height='18'/>" sym))))
 
+(defun br-jumbo-face-art (rank suit)
+  "High-visibility Jumbo-Index card face (zero-collision oversized corner index + bold emblem)."
+  (let* ((sym (br-suit-sym-id suit))
+         (rlabel (br-rank-label rank))
+         (jfsize (if (= rank 10) 27 32)))
+    (with-output-to-string (out)
+      (write-string
+       "<rect x='5.5' y='5.5' width='89' height='129' rx='6' fill='none' stroke='#d4c9b2' stroke-width='1'/>"
+       out)
+      ;; Oversized top-left rank + suit pip sitting cleanly inside exposed fan edge (x=7..37)
+      (format out "<text x='22' y='35' text-anchor='middle' font-family='system-ui,-apple-system,Segoe UI,sans-serif' font-weight='900' font-size='~d' fill='currentColor'~:[~; letter-spacing='-2'~]>~a</text>~a"
+              jfsize (= rank 10) rlabel (br-use-pip sym 22 55 24))
+      ;; Bold lower-center emblem (zero collision with top-left index or bottom-right rank)
+      (cond
+        ((and (= rank 14) (eq suit :spades))
+         (write-string
+          "<circle cx='57' cy='91' r='26' fill='none' stroke='url(#br-court-gold)' stroke-width='1.8' stroke-dasharray='3 2'/>
+<use href='#br-sym-s' x='35' y='69' width='44' height='44'/>" out))
+        ((= rank 13)
+         (format out "<path d='M 41,72 L 44,58 L 51,66 L 57,55 L 63,66 L 70,58 L 73,72 Z' fill='url(#br-court-gold)' stroke='#7a5308' stroke-width='1'/>
+<rect x='41' y='72' width='32' height='4' rx='1.2' fill='currentColor' fill-opacity='0.85'/>
+<use href='~a' x='38' y='79' width='38' height='38'/>" sym))
+        ((= rank 12)
+         (format out "<path d='M 42,72 Q 49,59 57,55 Q 65,59 72,72 Z' fill='url(#br-court-gold)' stroke='#7a5308' stroke-width='1'/>
+<circle cx='57' cy='54' r='2.4' fill='#fffefb' stroke='#9f700c' stroke-width='1'/>
+<use href='~a' x='38' y='79' width='38' height='38'/>" sym))
+        ((= rank 11)
+         (format out "<path d='M 44,72 Q 46,59 57,57 Q 68,59 70,72 Z' fill='currentColor' fill-opacity='0.82'/>
+<path d='M 57,57 Q 69,50 75,58 Q 68,61 62,64' fill='url(#br-court-gold)' stroke='#7a5308' stroke-width='0.9'/>
+<rect x='42' y='71' width='30' height='3.5' rx='1.5' fill='url(#br-court-gold)'/>
+<use href='~a' x='38' y='79' width='38' height='38'/>" sym))
+        (t
+         (format out "<use href='~a' x='33' y='67' width='48' height='48'/>" sym)))
+      ;; Subtle bottom-right rank echo
+      (format out "<text x='83' y='128' text-anchor='middle' font-family='system-ui,-apple-system,Segoe UI,sans-serif' font-weight='800' font-size='17' fill='currentColor' fill-opacity='0.78'~:[~; letter-spacing='-1'~]>~a</text>"
+              (= rank 10) rlabel))))
+
 (defun br-card-svg (card &key mini?)
-  "Render a crisp 2.5:3.5 graphical SVG playing card for CARD."
+  "Render a crisp 2.5:3.5 graphical SVG playing card for CARD (classic + Jumbo-Index layers)."
   (let* ((suit (br-card-suit card))
          (rank (br-card-rank card))
          (rlabel (br-rank-label rank))
@@ -350,19 +387,23 @@
       (write-string
        "<rect x='1.5' y='1.5' width='97' height='137' rx='8' fill='url(#br-card-bg)' stroke='#c5bca8' stroke-width='1.6'/>"
        out)
-      ;; Top-left & bottom-right indices
+      ;; Classic face layer
+      (write-string "<g class='br-face-std'>" out)
       (format out "<text x='11.5' y='21' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='~d' fill='currentColor'~:[~; letter-spacing='-1'~]>~a</text>~a"
               fsize (= rank 10) rlabel (br-use-pip sym 11.5 31 11))
       (format out "<g transform='rotate(180 50 70)'><text x='11.5' y='21' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='~d' fill='currentColor'~:[~; letter-spacing='-1'~]>~a</text>~a</g>"
               fsize (= rank 10) rlabel (br-use-pip sym 11.5 31 11))
-      ;; Center artwork
       (cond
         ((= rank 14) (write-string (br-ace-art suit) out))
         ((>= rank 11) (write-string (br-court-art rank suit) out))
         (t
          (dolist (pt (br-pip-coords rank))
            (write-string (br-use-pip sym (first pt) (second pt) (if (>= rank 9) 16 18) (third pt)) out))))
-      (write-string "</svg>" out))))
+      (write-string "</g>" out)
+      ;; Jumbo-Index accessibility layer (shown when .br-large-cards is active)
+      (write-string "<g class='br-face-jumbo'>" out)
+      (write-string (br-jumbo-face-art rank suit) out)
+      (write-string "</g></svg>" out))))
 
 (defun br-card-back-svg (&key mini?)
   (format nil "<svg class='br-card-svg br-card-back~:[~; br-card-mini~]' viewBox='0 0 100 140' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'>

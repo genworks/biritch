@@ -577,8 +577,13 @@
                         :onclick (the (gdl-ajax-call :function-key :toggle-guide))
                         "Quick Guide")
                (:button :type "button" :id "br-4c-btn" :class "br-btn br-btn-sm br-btn-dark"
+                        :aria-pressed "false"
                         :onclick "window.brToggle4color()"
                         "4-Color Deck")
+               (:button :type "button" :id "br-large-btn" :class "br-btn br-btn-sm br-btn-dark"
+                        :aria-pressed "false"
+                        :onclick "window.brToggleLargeCards()"
+                        "Large Cards")
                (when last-done
                  (htm
                   (:button :type "button" :id "br-last-trick-btn"

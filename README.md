@@ -11,7 +11,7 @@ Contract Bridge in your browser, built as a modular `cl-lite` Gendl / Prompt Lab
   - **Undo / Take back** button in solo play against the computer to cleanly revert to your previous decision point.
   - Collapsible **Bridge Quick Guide** covering HCP counting, SAYC bidding basics, Dummy and trick play, and Duplicate scoring.
 - **Play Immediately or With Friends**: One-click **Play the computer** (sit South with three computer seats, controlling both N-S hands whenever your partnership declares) or **New table** for 1–4 humans via a shareable URL with per-seat Human/Computer toggles and a live **Games being played** lobby.
-- **Graphical SVG Playing Cards**: Crisp 2.5:3.5 vector cards with classic pip layouts (2–10), stylized court art (J/Q/K), ornate Ace of Spades, geometric card backs, and an instant **2-color / 4-color deck** toggle on a responsive green-baize table.
+- **Graphical SVG Playing Cards**: Crisp 2.5:3.5 vector cards with classic pip layouts (2–10), stylized court art (J/Q/K), ornate Ace of Spades, geometric card backs, and instant **2-color / 4-color deck** and **Large Cards (Jumbo-Index)** accessibility toggles on a responsive green-baize table.
 
 ## Layout
 

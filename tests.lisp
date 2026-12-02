@@ -50,6 +50,12 @@
       (check "card code roundtrip"
              (every (lambda (c)
                       (equal c (call-br "BR-PARSE-CARD" (call-br "BR-CARD-CODE" c))))
+                    deck))
+      (check "card SVG renders standard and jumbo-index layers"
+             (every (lambda (c)
+                      (let ((svg (call-br "BR-CARD-SVG" c)))
+                        (and (search "br-face-std" svg)
+                             (search "br-face-jumbo" svg))))
                     deck)))))
 
 (defun test-bidding-legality ()
