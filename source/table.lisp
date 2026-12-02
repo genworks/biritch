@@ -73,6 +73,7 @@
    (ew-tricks 0 :settable)
    (turn nil :settable)
    (hand-result nil :settable)
+   (dd-analysis nil :settable)
    (ns-score 0 :settable)
    (ew-score 0 :settable)
    (hand-history nil :settable)
@@ -184,6 +185,7 @@
        (the (set-slot! :ns-tricks 0))
        (the (set-slot! :ew-tricks 0))
        (the (set-slot! :hand-result nil))
+       (the (set-slot! :dd-analysis nil))
        (the (set-slot! :pending-claim nil))
        (the (set-slot! :undo-stack nil))
        (the (set-slot! :phase (if (the all-seated?) :bidding :waiting)))
@@ -232,6 +234,12 @@
        (the (set-slot! :pending-claim nil))
        (the (set-slot! :phase :scored))
        (the (set-slot! :turn nil))
+       (the (set-slot! :dd-analysis
+                       (ignore-errors
+                         (br-dd-analyze-deal (the initial-hands)
+                                             (getf c :declarer)
+                                             (getf c :strain)
+                                             :budget-ms 100))))
        (if (eq (the scoring-mode) :rubber)
            (multiple-value-bind (new-r res)
                (br-apply-rubber-hand (the rubber-state) dec-side
@@ -619,6 +627,7 @@
                     (the (set-slot! :ns-tricks 0))
                     (the (set-slot! :ew-tricks 0))
                     (the (set-slot! :hand-result nil))
+                    (the (set-slot! :dd-analysis nil))
                     (the (set-slot! :pending-claim nil))
                     (the (set-slot! :undo-stack nil))
                     (the (set-slot! :phase (if (the all-seated?) :bidding :waiting)))

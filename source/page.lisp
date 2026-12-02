@@ -690,13 +690,26 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
         (:p "Make " (:strong "6 + bid level") " tricks to score. Minor = 20/trick, Major = 30/trick, NT = 40 first + 30 each.")
         (:p "Base trick score ≥ 100 wins a " (:strong "Game bonus") " (+300 NV / +500 Vul); under 100 wins " (:strong "+50 part-score") ". Falling short awards undertrick points to defenders.")))))
 
-(defun br-render-four-hands-review (initial-hands dealer contract)
-  "Compact 4-hand starting deal review (N, E, S, W) with HCP per hand."
+(defun br-render-four-hands-review (initial-hands dealer contract &optional dd-analysis)
+  "Compact 4-hand starting deal review (N, E, S, W) with HCP and Double-Dummy optimal tricks."
   (when initial-hands
     (let ((dec (and contract (getf contract :declarer)))
           (dum (and contract (getf contract :dummy))))
       (with-lhtml-string ()
         (:div :id "br-four-hands-review" :class "br-review-wrap"
+          (when dd-analysis
+            (htm
+             (:div :id "br-dd-analysis" :style "background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:6px 8px;margin-bottom:8px;font-size:12px;color:#14532d;text-align:center"
+               (:div :style "font-weight:700"
+                     (fmt "Optimal Play (~a): ~d trick~:p in ~a (~a)"
+                          (br-esc (br-seat-label (getf dd-analysis :declarer)))
+                          (getf dd-analysis :tricks)
+                          (br-suit-symbol (getf dd-analysis :strain))
+                          (if (getf dd-analysis :exact?) "Exact" "Est.")))
+               (:div :style "margin-top:2px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px"
+                     (dolist (kv (getf dd-analysis :by-strain))
+                       (htm (:span :class (br-suit-css-class (car kv)) :style "font-weight:700"
+                                   (fmt "~a ~d" (br-suit-symbol (car kv)) (cdr kv)))))))))
           (:div :class "br-review-title" "All 4 Starting Hands")
           (:div :class "br-review-grid"
             (dolist (seat '(:north :east :south :west))

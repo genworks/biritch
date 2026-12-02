@@ -1097,3 +1097,153 @@
                   (format nil "Void in ~a — discard your lowest unneeded card (~a)."
                           (br-suit-word led-suit) clbl))))))))
     (list :card card :code (br-card-code card) :label clbl :reason reason)))
+
+;;; ---------------- Time-Bounded Double-Dummy Analyzer ----------------
+
+(defun br-dd-equivalent-prune (legal all-hands)
+  "Prune cards that are strictly equivalent given remaining cards in ALL-HANDS."
+  (let ((present (make-array 52 :initial-element nil)))
+    (dolist (kv all-hands)
+      (dolist (c (cdr kv))
+        (let ((idx (+ (* (position (br-card-suit c) *br-suits*) 13) (- (br-card-rank c) 2))))
+          (setf (aref present idx) t))))
+    (let ((out nil))
+      (dolist (s *br-suits* (nreverse out))
+        (let* ((si (* (position s *br-suits*) 13))
+               (sc (sort (copy-list (br-suit-cards legal s)) #'> :key #'br-card-rank))
+               (prev-r nil))
+          (dolist (c sc)
+            (let ((r (br-card-rank c)))
+              (unless (and prev-r
+                           (loop for mid from (1+ r) below prev-r
+                                 never (aref present (+ si (- mid 2)))))
+                (push c out))
+              (setf prev-r r))))))))
+
+(defun br-dd-order-moves (moves current-trick trump-strain)
+  (if (null current-trick)
+      (sort (copy-list moves) #'> :key #'br-card-rank)
+      (let* ((led-suit (br-card-suit (cdar current-trick)))
+             (win-card (cdr (br-trick-winning-play current-trick trump-strain)))
+             (winners nil) (losers nil))
+        (dolist (c moves)
+          (if (br-card-beats? c win-card led-suit trump-strain)
+              (push c winners)
+              (push c losers)))
+        (append (sort winners #'< :key #'br-card-rank)
+                (sort losers #'< :key #'br-card-rank)))))
+
+(defun br-dd-rollout-full (hands declarer strain)
+  "Fast full-visibility double-dummy rollout from trick 1 to end; returns tricks won by declarer's side."
+  (let* ((dec-side (br-side declarer))
+         (rem (mapcar (lambda (kv) (cons (car kv) (copy-list (cdr kv)))) hands))
+         (leader (br-next-seat declarer))
+         (won 0)
+         (n-tricks (length (cdr (assoc declarer rem)))))
+    (loop repeat n-tricks do
+          (let ((plays nil)
+                (seat leader))
+            (loop repeat 4 do
+                  (let* ((cell (assoc seat rem))
+                         (h (cdr cell))
+                         (c (br-ai-choose-card-fast h strain plays seat declarer)))
+                    (setf (cdr cell) (remove c h :test #'equal :count 1))
+                    (setf plays (append plays (list (cons seat c))))
+                    (setf seat (br-next-seat seat))))
+            (let ((w (br-trick-winner plays strain)))
+              (when (eq (br-side w) dec-side) (incf won))
+              (setf leader w))))
+    won))
+
+(defun br-dd-solve (hands declarer strain &key (budget-ms 90))
+  "Strictly time-bounded alpha-beta Double-Dummy solver with equivalent-card pruning and
+transposition table. Returns plist (:tricks N :exact? BOOL :nodes K :elapsed-ms MS)."
+  (let* ((t0 (get-internal-real-time))
+         (deadline (+ t0 (floor (* budget-ms internal-time-units-per-second) 1000)))
+         (dec-side (br-side declarer))
+         (leader (br-next-seat declarer))
+         (n-tricks (length (cdr (assoc declarer hands))))
+         (tt (make-hash-table :test 'equal))
+         (nodes 0)
+         (timed-out nil))
+    (when (zerop n-tricks)
+      (return-from br-dd-solve (list :tricks 0 :exact? t :nodes 0 :elapsed-ms 0)))
+    (labels
+        ((state-key (lead rem)
+           (list lead
+                 (cdr (assoc :north rem))
+                 (cdr (assoc :east rem))
+                 (cdr (assoc :south rem))
+                 (cdr (assoc :west rem))))
+         (ab (rem seat plays tricks-left alpha beta)
+           (incf nodes)
+           (when (and (null plays) (= (logand nodes 63) 0)
+                      (>= (get-internal-real-time) deadline))
+             (setf timed-out t)
+             (throw 'br-dd-timeout nil))
+           (when (zerop tricks-left)
+             (return-from ab 0))
+           ;; Transposition lookup at trick start
+           (when (null plays)
+             (let ((cached (gethash (state-key seat rem) tt)))
+               (when cached (return-from ab cached))))
+           (let* ((hand (cdr (assoc seat rem)))
+                  (legal (br-legal-cards hand plays))
+                  (moves (br-dd-order-moves (br-dd-equivalent-prune legal rem) plays strain))
+                  (max-node? (eq (br-side seat) dec-side))
+                  (best (if max-node? -1 99)))
+             (dolist (card moves)
+               (let* ((new-rem (mapcar (lambda (kv)
+                                         (if (eq (car kv) seat)
+                                             (cons seat (remove card (cdr kv) :test #'equal :count 1))
+                                             kv))
+                                       rem))
+                      (new-plays (append plays (list (cons seat card))))
+                      (val (if (< (length new-plays) 4)
+                               (ab new-rem (br-next-seat seat) new-plays tricks-left alpha beta)
+                               (let* ((w (br-trick-winner new-plays strain))
+                                      (pt (if (eq (br-side w) dec-side) 1 0)))
+                                 (+ pt (ab new-rem w nil (1- tricks-left)
+                                           (- alpha pt) (- beta pt)))))))
+                 (if max-node?
+                     (progn
+                       (when (> val best) (setf best val))
+                       (when (> best alpha) (setf alpha best))
+                       (when (>= alpha beta) (return)))
+                     (progn
+                       (when (< val best) (setf best val))
+                       (when (< best beta) (setf beta best))
+                       (when (>= alpha beta) (return))))))
+             (when (and (null plays) (not timed-out) (< (hash-table-count tt) 20000))
+               (setf (gethash (state-key seat rem) tt) best))
+             best)))
+      (let* ((exact-val (catch 'br-dd-timeout
+                          (ab hands leader nil n-tricks 0 n-tricks)))
+             (tricks (if (and (not timed-out) (integerp exact-val))
+                         exact-val
+                         (br-dd-rollout-full hands declarer strain)))
+             (ms (round (/ (* 1000.0 (- (get-internal-real-time) t0))
+                           internal-time-units-per-second))))
+        (list :tricks tricks
+              :exact? (and (not timed-out) (integerp exact-val))
+              :nodes nodes
+              :elapsed-ms ms)))))
+
+(defun br-dd-analyze-deal (initial-hands declarer played-strain &key (budget-ms 110))
+  "Analyze optimal declarer trick potential for PLAYED-STRAIN plus quick all-strain comparison."
+  (when (and initial-hands declarer played-strain)
+    (let* ((t0 (get-internal-real-time))
+           (main (br-dd-solve initial-hands declarer played-strain :budget-ms (min 80 budget-ms)))
+           (by-strain
+            (loop for st in *br-strains*
+                  collect (cons st (if (eq st played-strain)
+                                       (getf main :tricks)
+                                       (br-dd-rollout-full initial-hands declarer st)))))
+           (ms (round (/ (* 1000.0 (- (get-internal-real-time) t0))
+                         internal-time-units-per-second))))
+      (list :declarer declarer
+            :strain played-strain
+            :tricks (getf main :tricks)
+            :exact? (getf main :exact?)
+            :by-strain by-strain
+            :elapsed-ms ms))))

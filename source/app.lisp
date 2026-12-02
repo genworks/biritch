@@ -599,7 +599,8 @@
                       (:strong (fmt "N-S ~d · E-W ~d" (the-object tbl ns-score) (the-object tbl ew-score))))))))
            (when (the-object tbl initial-hands)
              (str (br-render-four-hands-review (the-object tbl initial-hands)
-                                               (the-object tbl dealer) c)))
+                                               (the-object tbl dealer) c
+                                               (the-object tbl dd-analysis))))
            (let* ((done (the-object tbl completed-tricks))
                   (n-done (length done))
                   (rev-idx (let ((r (the review-trick))) (and (integerp r) (<= 1 r n-done) r)))
