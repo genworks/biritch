@@ -126,6 +126,9 @@
 .br-auction-tbl{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px;text-align:center}
 .br-auction-tbl th{background:#f3f4f6;color:#374151;padding:4px 6px;border-bottom:1px solid #d1d5db;font-weight:700}
 .br-auction-tbl td{padding:4px 6px;border-bottom:1px solid #f3f4f6;font-weight:700}
+.br-bid-cell{appearance:none;border:none;background:transparent;font:inherit;font-weight:700;cursor:pointer;padding:2px 6px;border-radius:5px;width:100%;transition:background .12s}
+.br-bid-cell:hover,.br-bid-cell.br-bid-sel{background:#fef3c7}
+.br-bid-meaning{font-size:12px;color:#374151;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;padding:5px 8px;margin:-4px 0 8px;text-align:left;min-height:26px}
 .br-bid-pass-txt{color:#15803d}
 .br-bid-dbl-txt{color:#dc2626}
 .br-bid-rdbl-txt{color:#1d4ed8}
@@ -348,6 +351,16 @@
          (set-input (ps:@ ids key) k nil)
          (set-input (ps:@ ids act) k nil)
          k))
+     (setf (ps:@ window br-show-bid-meaning)
+           (lambda (btn)
+             (let* ((box (and btn (ps:chain btn (closest ".br-auction-wrap"))))
+                    (out (and box (ps:chain box (query-selector ".br-bid-meaning"))))
+                    (txt (and btn (ps:chain btn (get-attribute "data-meaning")))))
+               (when box
+                 (ps:chain box (query-selector-all ".br-bid-cell.br-bid-sel")
+                           (for-each (lambda (x) (ps:chain x class-list (remove "br-bid-sel"))))))
+               (when btn (ps:chain btn class-list (add "br-bid-sel")))
+               (when (and out txt) (setf (ps:@ out text-content) txt)))))
      (setf (ps:@ window br-copy-link)
            (lambda ()
              (let ((e (ps:chain document (query-selector ".br-link-box"))))
@@ -445,11 +458,11 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
                 (br-esc (br-seat-label (getf contract :declarer)))))))
 
 (defun br-auction-rows (dealer calls)
-  "Group auction CALLS into rows ordered W N E S."
+  "Group auction CALLS into rows ordered W N E S, carrying (index . bid) pairs."
   (let* ((order '(:west :north :east :south))
          (lead-blanks (position dealer order))
-         (cells (append (make-list lead-blanks :initial-element nil)
-                        (mapcar #'cdr calls)))
+         (indexed (loop for entry in calls for idx from 0 collect (cons idx (cdr entry))))
+         (cells (append (make-list lead-blanks :initial-element nil) indexed))
          (rows nil))
     (loop while cells do
           (let ((row (loop repeat 4 collect (pop cells))))
@@ -459,15 +472,28 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
 (defun br-render-auction-table (dealer calls)
   (let ((rows (br-auction-rows dealer calls)))
     (with-lhtml-string ()
-      (:table :class "br-auction-tbl"
-        (:thead (:tr (:th "W") (:th "N") (:th "E") (:th "S")))
-        (:tbody
-         (if (null rows)
-             (htm (:tr (:td :colspan "4" :style "color:#6b7280;font-weight:400"
-                            (fmt "Dealer: ~a — awaiting opening call" (br-esc (br-seat-label dealer))))))
-             (dolist (row rows)
-               (htm (:tr (dolist (cell row)
-                           (htm (:td (if cell (str (br-bid-html cell)) (str "&nbsp;"))))))))))))))
+      (:div :class "br-auction-wrap"
+        (:table :class "br-auction-tbl"
+          (:thead (:tr (:th "W") (:th "N") (:th "E") (:th "S")))
+          (:tbody
+           (if (null rows)
+               (htm (:tr (:td :colspan "4" :style "color:#6b7280;font-weight:400"
+                              (fmt "Dealer: ~a — awaiting opening call" (br-esc (br-seat-label dealer))))))
+               (dolist (row rows)
+                 (htm (:tr
+                       (dolist (cell row)
+                         (if cell
+                             (let* ((idx (car cell))
+                                    (bid (cdr cell))
+                                    (meaning (br-explain-bid calls idx))
+                                    (esc-m (br-esc meaning)))
+                               (htm (:td (:button :type "button" :class "br-bid-cell"
+                                                  :title esc-m :data-meaning esc-m
+                                                  :onclick "window.brShowBidMeaning(this)"
+                                                  (str (br-bid-html bid))))))
+                             (htm (:td (str "&nbsp;")))))))))))
+        (when calls
+          (htm (:div :class "br-bid-meaning" "Tap any bid above to see its meaning.")))))))
 
 (defun br-side-dummy-compact (hand)
   "Compact grouped suit-row view of an exposed West/East dummy hand."

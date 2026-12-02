@@ -303,10 +303,18 @@
                                                               (the-object tbl calls) seat)))
                                   (setf acted (eq :ok (the-object tbl (apply-bid-raw! seat bid))))))
                                ((eq ph :playing)
-                                (let* ((hand (cdr (assoc seat (the-object tbl hands))))
-                                       (strain (getf (the-object tbl contract) :strain))
+                                (let* ((c (the-object tbl contract))
+                                       (dec (getf c :declarer))
+                                       (dum (getf c :dummy))
+                                       (hand (cdr (assoc seat (the-object tbl hands))))
+                                       (dum-hand (when (the-object tbl dummy-exposed?)
+                                                   (cdr (assoc dum (the-object tbl hands)))))
+                                       (strain (getf c :strain))
                                        (card (br-ai-choose-card hand strain
-                                                                (the-object tbl current-trick) seat)))
+                                                                (the-object tbl current-trick) seat
+                                                                :dummy-hand dum-hand
+                                                                :completed-tricks (the-object tbl completed-tricks)
+                                                                :declarer dec)))
                                   (setf acted (eq :ok (the-object tbl (apply-play-raw! seat card))))))))))
                        (unless acted (return))
                        (the-object tbl (notify!))))
