@@ -244,3 +244,50 @@
                 :overtrick-score 0
                 :penalty penalty
                 :summary (format nil "Down ~d (-~d)" down penalty))))))
+
+;;; ---------------- Sure-Tricks Claim Analyzer ----------------
+
+(defun br-suit-ranks-desc (cards suit)
+  (sort (loop for c in cards when (eq (br-card-suit c) suit) collect (br-card-rank c)) #'>))
+
+(defun br-count-sure-tricks (hands declarer strain)
+  "Conservative count of sure top tricks held by DECLARER's partnership across remaining HANDS.
+Returns plist (:sure-tricks N :remaining-tricks R :all-sure? BOOL)."
+  (let* ((dum (br-partner declarer))
+         (dec-side (br-side declarer))
+         (my-cards (append (cdr (assoc declarer hands)) (cdr (assoc dum hands))))
+         (opp-cards (loop for kv in hands
+                          unless (eq (br-side (car kv)) dec-side)
+                          append (cdr kv)))
+         (rem (length (cdr (assoc declarer hands))))
+         (trump? (and strain (not (eq strain :nt))))
+         (opp-trumps (if trump? (br-suit-ranks-desc opp-cards strain) nil))
+         (my-trumps (if trump? (br-suit-ranks-desc my-cards strain) nil)))
+    (when (zerop rem)
+      (return-from br-count-sure-tricks (list :sure-tricks 0 :remaining-tricks 0 :all-sure? t)))
+    ;; If opponents still hold trumps, declarer's side must outrank their highest trump to draw them
+    (let ((sure 0))
+      (when trump?
+        (let ((opp-hi (or (first opp-trumps) 0)))
+          (let ((top-trumps (count-if (lambda (r) (> r opp-hi)) my-trumps)))
+            (if (>= top-trumps (length opp-trumps))
+                (incf sure (min (length my-trumps)
+                                (max (length (br-suit-ranks-desc (cdr (assoc declarer hands)) strain))
+                                     (length (br-suit-ranks-desc (cdr (assoc dum hands)) strain)))))
+                ;; Defenders hold a trump master -> cannot safely cash side suits as sure
+                (return-from br-count-sure-tricks
+                  (list :sure-tricks top-trumps :remaining-tricks rem :all-sure? nil))))))
+      ;; Count top cashable side-suit tricks (strictly above opponents' highest card in each suit)
+      (dolist (s *br-suits*)
+        (unless (and trump? (eq s strain))
+          (let* ((opp-s (br-suit-ranks-desc opp-cards s))
+                 (opp-hi (or (first opp-s) 0))
+                 (dec-s (br-suit-ranks-desc (cdr (assoc declarer hands)) s))
+                 (dum-s (br-suit-ranks-desc (cdr (assoc dum hands)) s))
+                 (top-all (count-if (lambda (r) (> r opp-hi)) (append dec-s dum-s)))
+                 (max-len (max (length dec-s) (length dum-s))))
+            (incf sure (min top-all max-len)))))
+      (let ((capped (min sure rem)))
+        (list :sure-tricks capped
+              :remaining-tricks rem
+              :all-sure? (= capped rem))))))

@@ -459,6 +459,27 @@
              (when (and my-seat (eq my-seat dum) (eq my-seat (the-object tbl (effective-controller dec))))
                (htm (:span :style "display:block;font-size:11px;color:#bbf7d0;margin-top:2px"
                            "Partner declared — you play the partnership cards"))))
+           (let ((pc (the-object tbl pending-claim)))
+             (when pc
+               (let ((is-def? (and my-seat (not (eq (br-side my-seat) (br-side dec))))))
+                 (htm
+                  (:div :id "br-claim-proposal" :class "br-claim-box"
+                    (:div :style "font-weight:700;margin-bottom:6px"
+                          (fmt "~a claims ~d of ~d remaining trick~:p (~d verified sure)."
+                               (br-esc (br-seat-label (getf pc :by)))
+                               (getf pc :tricks) (getf pc :remaining) (getf pc :sure)))
+                    (if is-def?
+                        (htm
+                         (:div :style "display:flex;justify-content:center;gap:8px"
+                           (:button :type "button" :class "br-btn br-btn-primary br-btn-sm"
+                                    :onclick (the (gdl-ajax-call :function-key :accept-claim
+                                                                 :form-controls (list (the act-key-control))))
+                                    "Accept Claim")
+                           (:button :type "button" :class "br-btn br-btn-sm"
+                                    :onclick (the (gdl-ajax-call :function-key :decline-claim
+                                                                 :form-controls (list (the act-key-control))))
+                                    "Decline")))
+                        (htm (:div :style "font-size:12px;color:#475569" "Waiting for opponents to accept or decline..."))))))))
            (let ((h (and (eq (getf (the hint) :kind) :card) (the hint))))
              (when h
                (htm
@@ -509,6 +530,9 @@
                     (:div :class "br-score-row" :style "border-top:1px solid #d1d5db;margin-top:6px;padding-top:6px"
                       (:span "Match score")
                       (:strong (fmt "N-S ~d · E-W ~d" (the-object tbl ns-score) (the-object tbl ew-score))))))))
+           (when (the-object tbl initial-hands)
+             (str (br-render-four-hands-review (the-object tbl initial-hands)
+                                               (the-object tbl dealer) c)))
            (:button :type "button" :class "br-btn br-btn-primary br-btn-lg"
                     :onclick (the (gdl-ajax-call :function-key :next-deal
                                                  :form-controls (list (the act-key-control))))
@@ -562,6 +586,17 @@
                            :onclick (the (gdl-ajax-call :function-key :show-hint
                                                         :form-controls (list (the act-key-control))))
                            "Hint")))
+               (when (and (the (my-seat)) (the-object tbl (may-claim? (the visitor-id))))
+                 (let* ((dec (getf c :declarer))
+                        (chk (br-count-sure-tricks (the-object tbl hands) dec (getf c :strain)))
+                        (lbl (if (getf chk :all-sure?)
+                                 (format nil "Claim (~d sure)" (getf chk :remaining-tricks))
+                                 "Claim")))
+                   (htm
+                    (:button :type "button" :id "br-claim-btn" :class "br-btn br-btn-sm br-btn-dark"
+                             :onclick (the (gdl-ajax-call :function-key :claim-tricks
+                                                          :form-controls (list (the act-key-control))))
+                             (str (br-esc lbl))))))
                (when (and (the (my-seat)) (the-object tbl (solo-mode-p)))
                  (if (the-object tbl (can-undo?))
                      (htm
@@ -887,6 +922,26 @@
                                            :completed-tricks (the-object tbl completed-tricks)
                                            :declarer dec)))
                   (the (set-slot! :hint (append (list :kind :card :seat seat) h))))))))))
+     nil)
+   (claim-tricks ()
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+       (the (set-slot! :hint nil))
+       (let ((r (the-object (the shared) (claim! (the visitor-id)))))
+         (the (set-slot! :notice (case r
+                                   (:ok "")
+                                   (:proposed "Claim proposed to opponents.")
+                                   (t "Cannot claim right now.")))))
+       (the (sync!)))
+     nil)
+   (accept-claim ()
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+       (the-object (the shared) (respond-claim! (the visitor-id) t))
+       (the (sync!)))
+     nil)
+   (decline-claim ()
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+       (the-object (the shared) (respond-claim! (the visitor-id) nil))
+       (the (sync!)))
      nil)
    (undo-action ()
      (when (and (the shared) (the (act-ok?)) (the (my-seat)))

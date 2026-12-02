@@ -146,8 +146,15 @@
 .br-act-rdbl:hover:not(:disabled){background:#2563eb}
 .br-wait-msg{text-align:center;font-size:13.5px;font-weight:600;color:#4b5563;padding:8px 4px}
 
-/* Score Overlay Card */
-.br-score-card{width:min(420px,100%);background:#fffdf8;color:#1f2937;border-radius:14px;padding:16px 18px;box-shadow:0 10px 28px rgba(0,0,0,.38);border:2px solid #d4a017;text-align:center}
+/* Score Overlay Card & 4-Hand Review */
+.br-score-card{width:min(540px,100%);background:#fffdf8;color:#1f2937;border-radius:14px;padding:14px 16px;box-shadow:0 10px 28px rgba(0,0,0,.38);border:2px solid #d4a017;text-align:center}
+.br-claim-box{background:#eff6ff;color:#1e3a8a;border:1.5px solid #3b82f6;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:13px;text-align:center;width:min(440px,100%)}
+.br-review-wrap{margin:10px 0 12px;text-align:left;border-top:1px solid #e5e7eb;padding-top:10px}
+.br-review-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#4b5563;margin:0 0 6px;text-align:center}
+.br-review-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.br-review-hand{background:#faf8f2;border:1px solid #e5e0d0;border-radius:8px;padding:6px 8px;font-size:12px;line-height:1.35}
+.br-review-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;color:#111827;margin-bottom:3px;border-bottom:1px solid #ece7d9;padding-bottom:2px}
+.br-review-suit{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .br-score-card h3{margin:0 0 6px;font-size:20px;font-family:Georgia,serif;color:#111827}
 .br-score-big{font-size:24px;font-weight:800;margin:6px 0}
 .br-score-pos{color:#15803d}
@@ -539,3 +546,32 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
         (:h3 "4. Duplicate Scoring Basics")
         (:p "Make " (:strong "6 + bid level") " tricks to score. Minor = 20/trick, Major = 30/trick, NT = 40 first + 30 each.")
         (:p "Base trick score ≥ 100 wins a " (:strong "Game bonus") " (+300 NV / +500 Vul); under 100 wins " (:strong "+50 part-score") ". Falling short awards undertrick points to defenders.")))))
+
+(defun br-render-four-hands-review (initial-hands dealer contract)
+  "Compact 4-hand starting deal review (N, E, S, W) with HCP per hand."
+  (when initial-hands
+    (let ((dec (and contract (getf contract :declarer)))
+          (dum (and contract (getf contract :dummy))))
+      (with-lhtml-string ()
+        (:div :id "br-four-hands-review" :class "br-review-wrap"
+          (:div :class "br-review-title" "All 4 Starting Hands")
+          (:div :class "br-review-grid"
+            (dolist (seat '(:north :east :south :west))
+              (let ((hand (cdr (assoc seat initial-hands))))
+                (htm
+                 (:div :class "br-review-hand"
+                   (:div :class "br-review-head"
+                     (:span (str (br-esc (br-seat-label seat)))
+                            (when (eq seat dealer) (htm " · D"))
+                            (when (eq seat dec) (htm " · Declarer"))
+                            (when (eq seat dum) (htm " · Dummy")))
+                     (:span :style "color:#6b7280" (fmt "~d HCP" (br-hand-hcp hand))))
+                   (dolist (s *br-display-suits*)
+                     (let ((cards (br-suit-cards hand s)))
+                       (htm
+                        (:div :class (format nil "br-review-suit ~a" (br-suit-css-class s))
+                              (str (br-suit-symbol s)) " "
+                              (str (if cards
+                                       (format nil "~{~a~^ ~}"
+                                               (mapcar (lambda (c) (br-rank-label (br-card-rank c))) cards))
+                                       "—"))))))))))))))))
