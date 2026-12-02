@@ -528,3 +528,222 @@
               :ew-tricks ew-tricks
               :tricks (nreverse tricks)
               :result res)))))
+
+;;; ---------------- Beginner-Friendly Plain-English Hints ----------------
+
+(defun br-suit-word (suit)
+  (ecase suit
+    (:clubs "clubs")
+    (:diamonds "diamonds")
+    (:hearts "hearts")
+    (:spades "spades")
+    (:nt "no-trump")))
+
+(defun br-suit-singular (suit)
+  (ecase suit
+    (:clubs "club")
+    (:diamonds "diamond")
+    (:hearts "heart")
+    (:spades "spade")
+    (:nt "no-trump")))
+
+(defun br-card-pretty (card)
+  (format nil "~a~a" (br-rank-label (br-card-rank card)) (br-suit-symbol (br-card-suit card))))
+
+(defun br-ai-hint-bid (hand dealer calls seat)
+  "Return plist (:bid BID :code CODE :label LABEL :reason STRING) explaining why."
+  (let* ((bid (br-ai-choose-bid hand dealer calls seat))
+         (hcp (br-hand-hcp hand))
+         (tp (+ hcp (br-length-pts hand)))
+         (bal (br-balanced-p hand))
+         (st (br-auction-state dealer calls))
+         (lc (getf st :last-contract))
+         (partner-seat (br-partner seat))
+         (my-bids (loop for e in calls when (and (eq (car e) seat) (br-bid-p (cdr e))) collect (cdr e)))
+         (p-bids (loop for e in calls when (and (eq (car e) partner-seat) (br-bid-p (cdr e))) collect (cdr e)))
+         (opp-bids (loop for e in calls
+                         when (and (not (eq (br-side (car e)) (br-side seat)))
+                                   (br-bid-p (cdr e)))
+                         collect (cdr e)))
+         (label (br-bid-label bid))
+         (reason
+          (cond
+            ;; 1. Opening bid
+            ((null lc)
+             (cond
+               ((eq bid :pass)
+                (format nil "You have ~d HCP (and ~d total points) — below the ~d+ points usually needed to open, so Pass." hcp tp 13))
+               ((equal bid '(:bid 2 :clubs))
+                (format nil "You have a powerhouse ~d HCP (22+) — open a strong, artificial 2♣." hcp))
+               ((equal bid '(:bid 2 :nt))
+                (format nil "You have ~d HCP with a balanced hand (20–21 HCP) — open 2NT." hcp))
+               ((equal bid '(:bid 1 :nt))
+                (format nil "You have ~d HCP with a balanced hand (15–17 HCP) — open 1NT." hcp))
+               ((and (br-bid-p bid) (= (br-bid-level bid) 1) (member (br-bid-strain bid) '(:hearts :spades)))
+                (let ((s (br-bid-strain bid)))
+                  (format nil "You have ~d HCP and ~d ~a — open your 5+ card major (~a)."
+                          hcp (br-suit-len hand s) (br-suit-word s) label)))
+               ((and (br-bid-p bid) (= (br-bid-level bid) 1))
+                (format nil "You have ~d HCP with no 5-card major — open your better minor (~a)." hcp label))
+               ((and (br-bid-p bid) (= (br-bid-level bid) 2))
+                (let ((s (br-bid-strain bid)))
+                  (format nil "You have ~d HCP with a strong 6-card ~a suit — open a preemptive weak ~a."
+                          hcp (br-suit-word s) label)))
+               ((and (br-bid-p bid) (= (br-bid-level bid) 3))
+                (let ((s (br-bid-strain bid)))
+                  (format nil "You have ~d HCP with a ~d-card ~a suit — preempt at the 3-level (~a)."
+                          hcp (br-suit-len hand s) (br-suit-word s) label)))
+               (t (format nil "With ~d HCP, open ~a." hcp label))))
+            ;; 2. First response to partner's opening
+            ((and (null my-bids) p-bids (null opp-bids))
+             (let* ((pb (car (last p-bids)))
+                    (plbl (br-bid-label pb))
+                    (pst (br-bid-strain pb))
+                    (plvl (br-bid-level pb)))
+               (cond
+                 ((eq bid :pass)
+                  (if (and (= plvl 1) (eq pst :nt))
+                      (format nil "Partner opened 1NT and you have ~d HCP — not enough for game, so Pass." hcp)
+                      (format nil "Partner opened ~a and you have ~d HCP — too weak to respond, so Pass." plbl hcp)))
+                 ((and (= plvl 1) (eq pst :nt) (equal bid '(:bid 2 :clubs)))
+                  (format nil "Partner opened 1NT and you have ~d HCP with a 4-card major — bid 2♣ (Stayman) to ask if partner has a 4-card major." hcp))
+                 ((and (= plvl 1) (eq pst :nt) (br-bid-p bid) (eq (br-bid-strain bid) :nt))
+                  (format nil "Partner opened 1NT (15–17) and you have ~d HCP — bid ~a ~a."
+                          hcp label
+                          (cond ((>= (br-bid-level bid) 6) "for a small slam")
+                                ((>= (br-bid-level bid) 4) "to invite slam")
+                                ((= (br-bid-level bid) 3) "for game")
+                                (t "to invite game"))))
+                 ((and (= plvl 2) (eq pst :clubs) (equal bid '(:bid 2 :diamonds)))
+                  (format nil "Partner opened a strong 2♣ — bid 2♦ (waiting) to let partner describe their hand." ))
+                 ((and (br-bid-p bid) (eq (br-bid-strain bid) pst) (member pst *br-suits*))
+                  (format nil "Partner opened ~a and you have ~d HCP with ~d ~a — support partner by raising to ~a."
+                          plbl hcp (br-suit-len hand pst) (br-suit-word pst) label))
+                 ((and (br-bid-p bid) (member (br-bid-strain bid) '(:hearts :spades)))
+                  (let ((s (br-bid-strain bid)))
+                    (format nil "Partner opened ~a and you have ~d HCP with ~d ~a — bid ~a to show your major suit."
+                            plbl hcp (br-suit-len hand s) (br-suit-word s) label)))
+                 ((and (br-bid-p bid) (eq (br-bid-strain bid) :nt))
+                  (format nil "Partner opened ~a and you have ~d HCP~:[~; balanced~] without a suit fit — respond ~a."
+                          plbl hcp bal label))
+                 (t
+                  (let ((s (and (br-bid-p bid) (br-bid-strain bid))))
+                    (format nil "Partner opened ~a and you have ~d HCP~@[ with ~d ~a~] — respond ~a."
+                            plbl hcp (and s (member s *br-suits*) (br-suit-len hand s))
+                            (and s (member s *br-suits*) (br-suit-word s)) label))))))
+            ;; 3. Rebid after we have already bid
+            (my-bids
+             (let ((my-first (first my-bids))
+                   (p-last (car (last p-bids))))
+               (cond
+                 ((eq bid :pass)
+                  (format nil "With ~d HCP, the current contract (~a) is a good stopping spot — Pass."
+                          hcp (br-bid-label (cdr lc))))
+                 ((and (equal my-first '(:bid 1 :nt)) (equal p-last '(:bid 2 :clubs)))
+                  (if (equal bid '(:bid 2 :diamonds))
+                      "Partner asked for a 4-card major with 2♣ Stayman — bid 2♦ to show you have neither 4-card major."
+                      (format nil "Partner asked for a 4-card major with 2♣ Stayman — show your 4+ card major (~a)." label)))
+                 ((and (br-bid-p bid) (member (br-bid-strain bid) *br-suits*)
+                       p-last (eq (br-bid-strain bid) (br-bid-strain p-last)))
+                  (format nil "You have ~d HCP and ~d ~a to fit partner's ~a — raise to ~a."
+                          hcp (br-suit-len hand (br-bid-strain bid))
+                          (br-suit-word (br-bid-strain bid)) (br-bid-label p-last) label))
+                 (t
+                  (format nil "With ~d HCP, continue the auction with ~a." hcp label)))))
+            ;; 4. Competitive bidding (opponents opened)
+            (t
+             (let ((opp-lbl (br-bid-label (cdr lc))))
+               (cond
+                 ((eq bid :pass)
+                  (format nil "Opponents bid ~a and you have ~d HCP — safest choice here is Pass." opp-lbl hcp))
+                 ((eq bid :double)
+                  (if (<= (br-bid-level (cdr lc)) 2)
+                      (format nil "Opponents bid ~a; you have ~d HCP with support for the unbid suits — make a takeout Double (X)." opp-lbl hcp)
+                      (format nil "You have ~d HCP with strong trump honors against ~a — Double (X) for penalty." hcp opp-lbl)))
+                 ((and (br-bid-p bid) (eq (br-bid-strain bid) :nt))
+                  (format nil "Opponents bid ~a; you have ~d HCP balanced with a stopper — overcall ~a." opp-lbl hcp label))
+                 ((br-bid-p bid)
+                  (let ((s (br-bid-strain bid)))
+                    (if (and p-bids (eq s (br-bid-strain (car (last p-bids)))))
+                        (format nil "Partner overcalled ~a and you have ~d HCP with ~d ~a — raise to ~a."
+                                (br-bid-label (car (last p-bids))) hcp (br-suit-len hand s) (br-suit-word s) label)
+                        (format nil "Opponents bid ~a; you have ~d HCP and ~d ~a — overcall ~a."
+                                opp-lbl hcp (br-suit-len hand s) (br-suit-word s) label))))
+                 (t (format nil "Recommended call: ~a." label))))))))
+    (list :bid bid :code (br-bid-code bid) :label label :reason reason)))
+
+(defun br-ai-hint-card (hand trump-strain current-trick seat)
+  "Return plist (:card CARD :code CODE :label LABEL :reason STRING) explaining why."
+  (let* ((legal (br-legal-cards hand current-trick))
+         (card (br-ai-choose-card hand trump-strain current-trick seat))
+         (c-suit (br-card-suit card))
+         (c-rank (br-card-rank card))
+         (clbl (br-card-pretty card))
+         (trump? (and trump-strain (not (eq trump-strain :nt))))
+         (reason
+          (cond
+            ((null (cdr legal))
+             (if (null (cdr hand))
+                 (format nil "Play your final card (~a)." clbl)
+                 (format nil "~a is your only legal card in ~a." clbl (br-suit-word c-suit))))
+            ;; Leading a new trick
+            ((null current-trick)
+             (let* ((scards (sort (copy-list (br-suit-cards hand c-suit)) #'> :key #'br-card-rank))
+                    (ranks (mapcar #'br-card-rank scards)))
+               (cond
+                 ((and (= c-rank 14) (member 13 ranks))
+                  (format nil "Lead ~a from Ace-King to win the trick and keep the lead." clbl))
+                 ((and (>= c-rank 11) (member (1- c-rank) ranks))
+                  (format nil "Lead ~a — top of a touching honor sequence to drive out higher honors." clbl))
+                 ((and trump? (not (eq c-suit trump-strain)) (= (length scards) 1))
+                  (format nil "Lead your singleton ~a hoping to trump (ruff) a later round of ~a." clbl (br-suit-word c-suit)))
+                 ((>= (length scards) 4)
+                  (format nil "Lead ~a (4th-best from your ~d-card ~a suit) to develop tricks."
+                          clbl (length scards) (br-suit-word c-suit)))
+                 (t
+                  (format nil "Lead ~a from your ~a suit." clbl (br-suit-word c-suit))))))
+            ;; Following or discarding/ruffing
+            (t
+             (let* ((led-suit (br-card-suit (cdar current-trick)))
+                    (pos (length current-trick))
+                    (win-play (br-trick-winning-play current-trick trump-strain))
+                    (win-seat (car win-play))
+                    (win-card (cdr win-play))
+                    (partner-winning? (eq win-seat (br-partner seat)))
+                    (following? (eq c-suit led-suit))
+                    (beats? (br-card-beats? card win-card led-suit trump-strain)))
+               (cond
+                 (following?
+                  (cond
+                    ((and (= pos 3) partner-winning?)
+                     (format nil "Partner is already winning this trick — follow suit with your lowest ~a (~a)."
+                             (br-suit-singular led-suit) clbl))
+                    ((and (= pos 3) beats?)
+                     (format nil "You play last — win the trick as cheaply as possible with ~a." clbl))
+                    ((= pos 3)
+                     (format nil "You cannot beat ~a — follow suit with your lowest ~a (~a)."
+                             (br-card-pretty win-card) (br-suit-singular led-suit) clbl))
+                    ((and (= pos 2) partner-winning?)
+                     (format nil "Partner is already winning with ~a — conserve your high cards and play ~a."
+                             (br-card-pretty win-card) clbl))
+                    ((and (= pos 2) beats?)
+                     (format nil "Third hand high — play ~a to try to win the trick for your side." clbl))
+                    ((= pos 2)
+                     (format nil "You cannot beat ~a — follow suit with your lowest ~a (~a)."
+                             (br-card-pretty win-card) (br-suit-singular led-suit) clbl))
+                    ((and (= pos 1) beats? (>= (br-card-rank win-card) 11))
+                     (format nil "Cover an honor with an honor — play ~a over ~a." clbl (br-card-pretty win-card)))
+                    (t
+                     (format nil "Second hand low — follow suit with your lowest ~a (~a) and save higher cards."
+                             (br-suit-singular led-suit) clbl))))
+                 ;; Void in led suit
+                 ((and trump? (eq c-suit trump-strain) beats?)
+                  (format nil "You are void in ~a and opponents are winning — trump (ruff) with your lowest winning ~a (~a)."
+                          (br-suit-word led-suit) (br-suit-singular trump-strain) clbl))
+                 (partner-winning?
+                  (format nil "Void in ~a while partner is winning — discard a low card (~a) from a weak suit."
+                          (br-suit-word led-suit) clbl))
+                 (t
+                  (format nil "Void in ~a — discard your lowest unneeded card (~a)."
+                          (br-suit-word led-suit) clbl))))))))
+    (list :card card :code (br-card-code card) :label clbl :reason reason)))

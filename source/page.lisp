@@ -173,6 +173,24 @@
 .br-games-tbl th{text-align:left;padding:7px 8px;border-bottom:2px solid #e5e7eb;color:#4b5563;font-size:12px;text-transform:uppercase}
 .br-games-tbl td{padding:8px;border-bottom:1px solid #f3f4f6;vertical-align:middle}
 
+/* Hint banner & highlighted suggestion */
+.br-hint-box{background:#fffbeb;color:#78350f;border:1.5px solid #f59e0b;border-radius:10px;padding:8px 12px;margin:6px 0 8px;font-size:13px;line-height:1.4;text-align:left;box-shadow:0 4px 12px rgba(0,0,0,.16);width:min(460px,100%)}
+.br-hint-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:2px}
+.br-hint-pick{display:inline-block;background:#fef3c7;border:1px solid #d97706;color:#92400e;font-weight:800;padding:1px 7px;border-radius:6px;font-size:12.5px}
+.br-bid-btn.br-hinted{outline:2.5px solid #f59e0b;outline-offset:1px;box-shadow:0 0 0 4px rgba(251,191,36,.38)}
+.br-card-btn.br-hinted{transform:translateY(-14px);z-index:18;filter:drop-shadow(0 10px 16px rgba(251,191,36,.72))}
+.br-card-btn.br-hinted .br-card-svg{box-shadow:0 0 0 2.5px #fbbf24;border-radius:7px}
+
+/* Collapsible Bridge Quick Guide */
+.br-guide-panel{background:#fffdf8;color:#1f2937;border:1.5px solid #d4a017;border-radius:14px;padding:14px 16px;margin:0 auto 12px;max-width:1140px;box-shadow:0 6px 18px rgba(0,0,0,.08);text-align:left}
+.br-guide-head{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #e5e7eb;padding-bottom:8px;margin-bottom:10px}
+.br-guide-head h2{margin:0;font-family:Georgia,serif;font-size:18px;color:#111827}
+.br-guide-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.br-guide-card{background:#faf8f2;border:1px solid #e7e2d3;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.45}
+.br-guide-card h3{margin:0 0 5px;font-size:13.5px;font-weight:700;color:#14532d}
+.br-guide-card p{margin:0 0 4px}
+.br-guide-card p:last-child{margin-bottom:0}
+
 /* Mobile responsiveness (zero horizontal overflow at 390px) */
 @media (max-width: 680px) {
   .br-wrap{padding:4px 4px 16px}
@@ -410,3 +428,24 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
       (:div :class "br-hero-fan"
         (dolist (c cards)
           (htm (:div :class "br-fan-item" (str (br-card-svg c)))))))))
+
+(defun br-render-quick-guide-body ()
+  "Compact 4-card beginner's Contract Bridge quick reference."
+  (with-lhtml-string ()
+    (:div :class "br-guide-grid"
+      (:div :class "br-guide-card"
+        (:h3 "1. Counting Hand Strength (HCP)")
+        (:p (:strong "Ace = 4") ", " (:strong "King = 3") ", " (:strong "Queen = 2") ", " (:strong "Jack = 1") ".")
+        (:p "There are 40 HCP in the deck (10 is average). Add +1 length point for each card past 4 in a 5+ card suit."))
+      (:div :class "br-guide-card"
+        (:h3 "2. Bidding Basics (SAYC)")
+        (:p "Open with " (:strong "13+ points") ": " (:strong "1NT") " = 15–17 balanced; " (:strong "1♠ / 1♥") " = 5+ cards; " (:strong "1♦ / 1♣") " = better minor.")
+        (:p "Suit order is " (:strong "♣ < ♦ < ♥ < ♠ < NT") ". Aim for ~25 combined points for Game (3NT, 4♥, 4♠). Three passes after a bid end the auction."))
+      (:div :class "br-guide-card"
+        (:h3 "3. Dummy & Trick Play")
+        (:p "The first player on the winning side to bid the trump suit is " (:strong "Declarer") "; their partner is " (:strong "Dummy") ", shown face-up after the opening lead.")
+        (:p "You must " (:strong "follow suit") " if able. If void, you may " (:strong "trump (ruff)") " or discard. In solo play, you play both N-S hands whenever your side declares!"))
+      (:div :class "br-guide-card"
+        (:h3 "4. Duplicate Scoring Basics")
+        (:p "Make " (:strong "6 + bid level") " tricks to score. Minor = 20/trick, Major = 30/trick, NT = 40 first + 30 each.")
+        (:p "Base trick score ≥ 100 wins a " (:strong "Game bonus") " (+300 NV / +500 Vul); under 100 wins " (:strong "+50 part-score") ". Falling short awards undertrick points to defenders.")))))

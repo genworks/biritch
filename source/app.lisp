@@ -38,6 +38,8 @@
    (games-seen nil :settable)
    (games-message "" :settable)
    (show-last-trick nil :settable)
+   (hint nil :settable)
+   (show-guide nil :settable)
    (beat 0 :settable)
    (shared (when (the my-table-name) (br-find-table (the my-table-name))))
    (beat-html
@@ -104,11 +106,16 @@
                                             :function-key :watch-named
                                             :form-controls (list (the key-control) (the name-control) (the table-control))))
                              "Watch"))))))
-          (:div :style "margin-top:8px"
+          (:div :style "margin-top:8px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px"
             (:button :type "button" :class "br-btn"
                      :onclick (the (gdl-ajax-call :function-key :show-games!))
-                     "Games being played"))
+                     "Games being played")
+            (:button :type "button" :id "br-landing-guide-btn" :class "br-btn"
+                     :onclick (the (gdl-ajax-call :function-key :toggle-guide))
+                     "Bridge Quick Guide"))
           (:p :class "br-free" "No ads. No account. Nothing to install."))
+        ;; Collapsible Bridge Quick Guide
+        (str (the guide-section div))
         ;; Live Games Lobby
         (str (the games-section div))
         ;; Active Bridge Table
@@ -182,11 +189,24 @@
                                                                         :arguments (list tname)
                                                                         :form-controls (list (the key-control) (the act-key-control) (the name-control))))
                                            "Take seat")))))))))))))))))))
+   (guide-html
+    (if (not (the show-guide))
+        ""
+        (with-lhtml-string ()
+          (:div :id "br-quick-guide" :class "br-guide-panel"
+            (:div :class "br-guide-head"
+              (:h2 "Bridge Quick Guide")
+              (:button :type "button" :class "br-btn br-btn-sm"
+                       :onclick (the (gdl-ajax-call :function-key :toggle-guide))
+                       "Close"))
+            (str (br-render-quick-guide-body))))))
    (table-html
     (progn
       (the seen)
       (the notice)
+      (the hint)
       (the show-last-trick)
+      (the show-guide)
       (let ((tbl (the shared)))
         (if (null tbl)
             ""
@@ -224,6 +244,7 @@
      (let* ((tbl (the shared))
             (snap (and tbl (the-object tbl (snapshot)))))
        (unless (equal snap (the seen))
+         (the (set-slot! :hint nil))
          (the (set-slot! :seen snap)))))
    (session-clean-up ()
      (ignore-errors
@@ -265,7 +286,11 @@
                                  (eq seat turn)
                                  my-seat
                                  (eq my-seat (the-object tbl (effective-controller seat)))))
-            (legal (when playable-seat? (br-legal-cards hand (the-object tbl current-trick)))))
+            (legal (when playable-seat? (br-legal-cards hand (the-object tbl current-trick))))
+            (hint-code (and playable-seat?
+                            (eq (getf (the hint) :kind) :card)
+                            (eq (getf (the hint) :seat) seat)
+                            (getf (the hint) :code))))
        (with-lhtml-string ()
          (:div :class (format nil "br-hand-fan ~a~:[~; br-my-turn~]" css-class playable-seat?)
            (if (null hand)
@@ -274,7 +299,9 @@
                    (dolist (card hand)
                      (let* ((code (br-card-code card))
                             (ok? (and playable-seat? (member card legal :test #'equal)))
-                            (cls (cond (ok? "br-card-btn br-legal")
+                            (hinted? (and ok? hint-code (string= code hint-code)))
+                            (cls (cond (hinted? "br-card-btn br-legal br-hinted")
+                                       (ok? "br-card-btn br-legal")
                                        (playable-seat? "br-card-btn br-illegal")
                                        (t "br-card-btn br-static")))
                             (aria (format nil "~a of ~a" (br-rank-label (br-card-rank card))
@@ -316,10 +343,20 @@
             (my-seat (the (my-seat)))
             (my-turn? (and my-seat (eq my-seat turn) (the-object tbl all-seated?)))
             (dbl-ok? (and my-turn? (br-legal-bid? dealer calls turn :double)))
-            (rdbl-ok? (and my-turn? (br-legal-bid? dealer calls turn :redouble))))
+            (rdbl-ok? (and my-turn? (br-legal-bid? dealer calls turn :redouble)))
+            (h (and my-turn? (eq (getf (the hint) :kind) :bid) (the hint)))
+            (hcode (getf h :code)))
        (with-lhtml-string ()
          (:div :class (format nil "br-bid-area~:[~; br-my-turn~]" my-turn?)
            (str (br-render-auction-table dealer calls))
+           (when h
+             (htm
+              (:div :id "br-hint-box" :class "br-hint-box"
+                (:div :class "br-hint-head"
+                  (:span "Hint: " (:span :class "br-hint-pick" (str (br-esc (getf h :label)))))
+                  (:button :type "button" :class "br-btn br-btn-sm"
+                           :onclick (the (gdl-ajax-call :function-key :clear-hint)) "Hide"))
+                (:div (str (br-esc (getf h :reason)))))))
            (if my-turn?
                (htm
                 (:div :class "br-bid-grid"
@@ -331,7 +368,8 @@
                             (if ok?
                                 (htm
                                  (:button :type "button"
-                                          :class (format nil "br-bid-btn ~a" (br-suit-css-class st))
+                                          :class (format nil "br-bid-btn ~a~:[~; br-hinted~]"
+                                                         (br-suit-css-class st) (and hcode (string= code hcode)))
                                           :data-bid (br-esc code)
                                           :onclick (the (gdl-ajax-call
                                                          :function-key :make-bid
@@ -345,14 +383,18 @@
                                           :disabled "disabled"
                                           (fmt "~d~a" lvl (br-suit-symbol st)))))))))
                 (:div :class "br-bid-actions"
-                  (:button :type "button" :class "br-bid-btn br-act-pass" :data-bid "P"
+                  (:button :type "button"
+                           :class (format nil "br-bid-btn br-act-pass~:[~; br-hinted~]" (and hcode (string= "P" hcode)))
+                           :data-bid "P"
                            :onclick (the (gdl-ajax-call
                                           :function-key :make-bid
                                           :arguments (list "P")
                                           :form-controls (list (the act-key-control))))
                            "Pass")
                   (if dbl-ok?
-                      (htm (:button :type "button" :class "br-bid-btn br-act-dbl" :data-bid "X"
+                      (htm (:button :type "button"
+                                    :class (format nil "br-bid-btn br-act-dbl~:[~; br-hinted~]" (and hcode (string= "X" hcode)))
+                                    :data-bid "X"
                                     :onclick (the (gdl-ajax-call
                                                    :function-key :make-bid
                                                    :arguments (list "X")
@@ -416,7 +458,16 @@
              (str (br-esc banner))
              (when (and my-seat (eq my-seat dum) (eq my-seat (the-object tbl (effective-controller dec))))
                (htm (:span :style "display:block;font-size:11px;color:#bbf7d0;margin-top:2px"
-                           "Partner declared — you play the partnership cards"))))))))
+                           "Partner declared — you play the partnership cards"))))
+           (let ((h (and (eq (getf (the hint) :kind) :card) (the hint))))
+             (when h
+               (htm
+                (:div :id "br-hint-box" :class "br-hint-box"
+                  (:div :class "br-hint-head"
+                    (:span "Hint: " (:span :class "br-hint-pick" (str (br-esc (getf h :label)))))
+                    (:button :type "button" :class "br-btn br-btn-sm"
+                             :onclick (the (gdl-ajax-call :function-key :clear-hint)) "Hide"))
+                  (:div (str (br-esc (getf h :reason))))))))))))
    (render-score-card (tbl)
      (let* ((ph (the-object tbl phase))
             (c (the-object tbl contract))
@@ -504,6 +555,27 @@
                (:span :class "br-badge br-badge-score"
                       (fmt "Score N-S ~d · E-W ~d" (the-object tbl ns-score) (the-object tbl ew-score))))
              (:div :class "br-top-group"
+               (when (and (the (my-seat)) (the-object tbl (visitor-may-act? (the visitor-id))))
+                 (htm
+                  (:button :type "button" :id "br-hint-btn"
+                           :class (format nil "br-btn br-btn-sm br-btn-dark~:[~; br-active~]" (not (null (the hint))))
+                           :onclick (the (gdl-ajax-call :function-key :show-hint
+                                                        :form-controls (list (the act-key-control))))
+                           "Hint")))
+               (when (and (the (my-seat)) (the-object tbl (solo-mode-p)))
+                 (if (the-object tbl (can-undo?))
+                     (htm
+                      (:button :type "button" :id "br-undo-btn" :class "br-btn br-btn-sm br-btn-dark"
+                               :onclick (the (gdl-ajax-call :function-key :undo-action
+                                                            :form-controls (list (the act-key-control))))
+                               "Undo"))
+                     (htm
+                      (:button :type "button" :id "br-undo-btn" :class "br-btn br-btn-sm br-btn-dark"
+                               :disabled "disabled" "Undo"))))
+               (:button :type "button" :id "br-guide-btn"
+                        :class (format nil "br-btn br-btn-sm br-btn-dark~:[~; br-active~]" (the show-guide))
+                        :onclick (the (gdl-ajax-call :function-key :toggle-guide))
+                        "Quick Guide")
                (:button :type "button" :id "br-4c-btn" :class "br-btn br-btn-sm br-btn-dark"
                         :onclick "window.brToggle4color()"
                         "4-Color Deck")
@@ -736,6 +808,7 @@
      (when (and (the shared) (the (act-ok?)) (the (my-seat)))
        (let ((bid (br-parse-bid bid-code)))
          (when bid
+           (the (set-slot! :hint nil))
            (let ((r (the-object (the shared) (bid! (the visitor-id) bid))))
              (the (set-slot! :notice (if (eq r :ok) "" "That bid is not legal right now."))))
            (the (sync!)))))
@@ -744,6 +817,7 @@
      (when (and (the shared) (the (act-ok?)) (the (my-seat)))
        (let ((card (br-parse-card card-code)))
          (when card
+           (the (set-slot! :hint nil))
            (let ((r (the-object (the shared) (play! (the visitor-id) card))))
              (the (set-slot! :notice (if (eq r :ok) "" "You must follow suit if able."))))
            (the (sync!)))))
@@ -776,6 +850,37 @@
      nil)
    (toggle-last-trick ()
      (the (set-slot! :show-last-trick (not (the show-last-trick))))
+     nil)
+   (toggle-guide ()
+     (the (set-slot! :show-guide (not (the show-guide))))
+     nil)
+   (clear-hint ()
+     (the (set-slot! :hint nil))
+     nil)
+   (show-hint ()
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+       (let ((tbl (the shared))
+             (me (the visitor-id)))
+         (when (the-object tbl (visitor-may-act? me))
+           (let ((ph (the-object tbl phase))
+                 (seat (the-object tbl turn)))
+             (cond
+               ((eq ph :bidding)
+                (let* ((hand (cdr (assoc seat (the-object tbl hands))))
+                       (h (br-ai-hint-bid hand (the-object tbl dealer) (the-object tbl calls) seat)))
+                  (the (set-slot! :hint (append (list :kind :bid :seat seat) h)))))
+               ((eq ph :playing)
+                (let* ((hand (cdr (assoc seat (the-object tbl hands))))
+                       (strain (getf (the-object tbl contract) :strain))
+                       (h (br-ai-hint-card hand strain (the-object tbl current-trick) seat)))
+                  (the (set-slot! :hint (append (list :kind :card :seat seat) h))))))))))
+     nil)
+   (undo-action ()
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+       (the (set-slot! :hint nil))
+       (the (set-slot! :notice ""))
+       (the-object (the shared) (undo! (the visitor-id)))
+       (the (sync!)))
      nil)
    (leave-table ()
      (let ((tbl (the shared))
@@ -848,6 +953,7 @@
    (key-control :type 'text-form-control :default "" :domain :string :ajax-submit-on-change? t)
    (name-control :type 'text-form-control :default "" :domain :string :ajax-submit-on-change? t)
    (table-control :type 'text-form-control :default "" :domain :string :ajax-submit-on-change? t)
+   (guide-section :type 'base-html-div :inner-html (the guide-html))
    (table-section :type 'base-html-div :inner-html (the table-html))
    (games-section :type 'base-html-div :inner-html (the games-html))
    (beat-section :type 'base-html-div :inner-html (the beat-html))))
