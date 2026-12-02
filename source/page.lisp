@@ -1,0 +1,412 @@
+;;;; Copyright (C) 2026 Genworks International
+;;;;
+;;;; This program is free software: you can redistribute it and/or modify
+;;;; it under the terms of the GNU Affero General Public License as
+;;;; published by the Free Software Foundation, either version 3 of the
+;;;; License, or (at your option) any later version.  Distributed WITHOUT
+;;;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
+
+;;; source/page.lisp -- CSS stylesheet, Parenscript client script, and HTML rendering helpers.
+;;; Biritch, Contract Bridge in Gendl.  The deployable single file is built from
+;;; source/ in file-ordering.sexp order by build/handover.lisp.
+
+(in-package :biritch)
+
+;;; ---------------- CSS Stylesheet ----------------
+
+(defparameter *br-css*
+  "
+/* Biritch Contract Bridge theme */
+.br-wrap{max-width:1160px;margin:0 auto;padding:8px 10px 24px;box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1f2937}
+.br-wrap *{box-sizing:border-box}
+
+/* 2-color default and 4-color deck custom properties */
+.br-wrap{--suit-s:#18181b;--suit-h:#c81e1e;--suit-d:#c81e1e;--suit-c:#18181b;--suit-nt:#1e293b}
+.br-wrap.br-four-color{--suit-s:#18181b;--suit-h:#c81e1e;--suit-d:#1d4ed8;--suit-c:#15803d;--suit-nt:#1e293b}
+.br-s-s{color:var(--suit-s)}
+.br-s-h{color:var(--suit-h)}
+.br-s-d{color:var(--suit-d)}
+.br-s-c{color:var(--suit-c)}
+.br-s-nt{color:var(--suit-nt)}
+
+/* Landing hero */
+#br-hero{max-width:920px;margin:12px auto 20px;text-align:center}
+.br-hero-banner{background:radial-gradient(circle at 50% 30%,#217346 0%,#12472b 75%,#0c331e 100%);color:#f8fafc;border-radius:18px;padding:28px 20px 26px;border:5px solid #4a2c1a;box-shadow:0 12px 28px rgba(0,0,0,.22);margin-bottom:20px}
+.br-hero-fan{display:flex;justify-content:center;align-items:flex-end;margin:0 auto 14px;height:112px}
+.br-hero-fan .br-fan-item{width:72px;margin:0 -14px;filter:drop-shadow(0 5px 8px rgba(0,0,0,.35));transition:transform .2s}
+.br-hero-fan .br-fan-item:nth-child(1){transform:rotate(-14deg) translateY(8px)}
+.br-hero-fan .br-fan-item:nth-child(2){transform:rotate(-7deg) translateY(2px)}
+.br-hero-fan .br-fan-item:nth-child(3){transform:rotate(0deg)}
+.br-hero-fan .br-fan-item:nth-child(4){transform:rotate(7deg) translateY(2px)}
+.br-hero-fan .br-fan-item:nth-child(5){transform:rotate(14deg) translateY(8px)}
+.br-title{font-family:Georgia,serif;font-size:clamp(30px,5vw,44px);font-weight:700;margin:0 0 6px;letter-spacing:.02em;color:#fffdf6}
+.br-pitch{font-size:16px;color:#d1fae5;margin:0 auto;max-width:560px;line-height:1.45}
+.br-live-pill{display:inline-block;margin-top:12px;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.15);color:#fef3c7;font-size:13px;font-weight:600}
+
+.br-cards-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px;text-align:left;margin-bottom:16px}
+.br-panel-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,.05)}
+.br-panel-card h2{font-size:19px;font-weight:700;margin:0 0 8px;color:#111827}
+.br-note{font-size:13.5px;color:#4b5563;line-height:1.45;margin:10px 0 0}
+.br-free{font-size:13px;color:#6b7280;margin:14px 0 0}
+
+/* Buttons */
+.br-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 16px;border-radius:9px;border:1px solid #d1d5db;background:#fff;color:#1f2937;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s,transform .1s}
+.br-btn:hover:not(:disabled){background:#f3f4f6;border-color:#9ca3af}
+.br-btn:disabled{opacity:.45;cursor:not-allowed}
+.br-btn-primary{background:#166534;border-color:#14532d;color:#fff}
+.br-btn-primary:hover:not(:disabled){background:#15803d;border-color:#166534}
+.br-btn-lg{padding:12px 22px;font-size:16px;border-radius:11px;width:100%}
+.br-btn-sm{padding:6px 11px;font-size:12.5px;border-radius:7px}
+.br-btn-dark{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#f8fafc}
+.br-btn-dark:hover:not(:disabled){background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.45)}
+.br-btn-dark.br-active{background:#fbbf24;border-color:#f59e0b;color:#1f2937}
+
+/* Top header bar at table */
+.br-topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:#0f2e1d;color:#f8fafc;padding:9px 14px;border-radius:12px 12px 0 0;border:1px solid #1e4d33;border-bottom:none}
+.br-top-group{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.br-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:700;background:rgba(255,255,255,.13);color:#f8fafc;white-space:nowrap}
+.br-badge-vul-none{background:rgba(34,197,94,.22);color:#bbf7d0}
+.br-badge-vul-hot{background:rgba(239,68,68,.3);color:#fecaca}
+.br-badge-contract{background:#fef3c7;color:#1f2937;font-size:13.5px}
+.br-badge-score{background:rgba(255,255,255,.16);color:#fef08a}
+
+/* Green baize felt table */
+.br-felt{background:radial-gradient(ellipse at 50% 45%,#22794a 0%,#165b37 58%,#0e3e24 100%);border:6px solid #4a2c1a;border-radius:0 0 18px 18px;box-shadow:inset 0 0 42px rgba(0,0,0,.38),0 12px 30px rgba(0,0,0,.22);padding:12px 12px 16px;color:#f8fafc;position:relative;overflow:hidden}
+.br-table-grid{display:grid;grid-template-columns:minmax(72px,145px) 1fr minmax(72px,145px);grid-template-rows:auto minmax(220px,auto) auto;gap:10px;align-items:center}
+.br-seat-n{grid-column:1 / 4;grid-row:1;display:flex;flex-direction:column;align-items:center;gap:6px}
+.br-seat-w{grid-column:1;grid-row:2;display:flex;flex-direction:column;align-items:center;gap:6px}
+.br-center{grid-column:2;grid-row:2;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
+.br-seat-e{grid-column:3;grid-row:2;display:flex;flex-direction:column;align-items:center;gap:6px}
+.br-seat-s{grid-column:1 / 4;grid-row:3;display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:4px}
+
+/* Seat plaques */
+.br-plaque{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px;padding:4px 10px;border-radius:999px;background:rgba(7,26,15,.62);border:1.5px solid rgba(255,255,255,.18);font-size:12.5px;font-weight:600;color:#e5e7eb;max-width:100%}
+.br-plaque.br-turn{border-color:#fbbf24;background:rgba(251,191,36,.22);color:#fef3c7;box-shadow:0 0 12px rgba(251,191,36,.35)}
+.br-tag{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;text-transform:uppercase;letter-spacing:.03em}
+.br-tag-d{background:#f59e0b;color:#111827}
+.br-tag-dec{background:#38bdf8;color:#0f172a}
+.br-tag-dum{background:#a7f3d0;color:#064e3b}
+.br-tag-hcp{background:rgba(255,255,255,.15);color:#fef08a}
+.br-tag-vul{background:#dc2626;color:#fff}
+
+/* SVG Playing Cards */
+.br-card-svg{display:block;width:100%;height:auto;border-radius:6px;user-select:none}
+.br-hand-fan{display:flex;justify-content:center;align-items:flex-end;flex-wrap:nowrap;padding:10px 6px 2px;max-width:100%}
+.br-card-btn{appearance:none;border:none;background:transparent;padding:0;margin:0;width:clamp(46px,6.4vw,76px);margin-left:clamp(-24px,-1.6vw,-14px);cursor:pointer;position:relative;transition:transform .14s ease,filter .14s ease;filter:drop-shadow(0 3px 6px rgba(0,0,0,.34));flex-shrink:0}
+.br-card-btn:first-child{margin-left:0}
+.br-card-btn.br-legal:hover,.br-card-btn.br-legal:focus-visible{transform:translateY(-13px);z-index:20;filter:drop-shadow(0 10px 14px rgba(251,191,36,.48));outline:none}
+.br-card-btn.br-legal .br-card-svg{box-shadow:0 0 0 1.5px rgba(251,191,36,.7);border-radius:7px}
+.br-card-btn.br-illegal{opacity:.56;cursor:not-allowed;filter:grayscale(.25) drop-shadow(0 2px 4px rgba(0,0,0,.25))}
+.br-card-btn.br-static{cursor:default}
+
+.br-hand-north .br-card-btn{width:clamp(40px,5.2vw,62px);margin-left:clamp(-22px,-1.5vw,-12px)}
+.br-hand-north .br-card-btn:first-child{margin-left:0}
+
+.br-hand-side{display:flex;flex-wrap:wrap;justify-content:center;max-width:136px;gap:2px}
+.br-side-backs{display:flex;align-items:center;justify-content:center}
+.br-side-back-item{width:34px;margin-left:-24px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+.br-side-back-item:first-child{margin-left:0}
+.br-side-count{font-size:12px;color:#d1fae5;font-weight:600;margin-top:2px}
+.br-side-dummy-card{width:34px;margin-left:-12px;margin-top:2px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+.br-side-dummy-card:first-child{margin-left:0}
+
+/* Center Trick Mat */
+.br-trick-mat{position:relative;width:min(340px,100%);min-height:220px;border-radius:16px;background:rgba(8,32,19,.34);border:1.5px dashed rgba(255,255,255,.18);display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr 1fr;place-items:center;padding:8px}
+.br-trick-slot-n{grid-column:2;grid-row:1}
+.br-trick-slot-w{grid-column:1;grid-row:2}
+.br-trick-slot-e{grid-column:3;grid-row:2}
+.br-trick-slot-s{grid-column:2;grid-row:3}
+.br-trick-compass{grid-column:2;grid-row:2;width:44px;height:44px;border-radius:50%;background:rgba(15,46,29,.8);border:1.5px solid rgba(251,191,36,.45);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fef3c7;letter-spacing:.04em}
+.br-trick-card{width:clamp(54px,7vw,70px);filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}
+.br-trick-faded .br-trick-card{opacity:.72}
+.br-trick-banner{margin-top:6px;padding:4px 12px;border-radius:999px;background:rgba(7,26,15,.72);color:#fef3c7;font-size:12.5px;font-weight:600;text-align:center}
+
+/* Bidding Area & Bidding Box */
+.br-bid-area{width:min(460px,100%);background:rgba(255,253,248,.96);color:#1f2937;border-radius:14px;padding:12px;box-shadow:0 8px 24px rgba(0,0,0,.32);border:1px solid #d6d3c9}
+.br-auction-tbl{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px;text-align:center}
+.br-auction-tbl th{background:#f3f4f6;color:#374151;padding:4px 6px;border-bottom:1px solid #d1d5db;font-weight:700}
+.br-auction-tbl td{padding:4px 6px;border-bottom:1px solid #f3f4f6;font-weight:700}
+.br-bid-pass-txt{color:#15803d}
+.br-bid-dbl-txt{color:#dc2626}
+.br-bid-rdbl-txt{color:#1d4ed8}
+
+.br-bid-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:8px}
+.br-bid-btn{appearance:none;border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:5px 2px;font-size:13.5px;font-weight:700;cursor:pointer;min-height:33px;transition:background .12s,transform .08s}
+.br-bid-btn:hover:not(:disabled){background:#fef3c7;border-color:#d97706;transform:translateY(-1px)}
+.br-bid-btn:disabled{background:#f3f4f6;color:#9ca3af;border-color:#e5e7eb;opacity:.42;cursor:not-allowed}
+.br-bid-actions{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px}
+.br-act-pass{background:#15803d;border-color:#166534;color:#fff}
+.br-act-pass:hover:not(:disabled){background:#16a34a}
+.br-act-dbl{background:#dc2626;border-color:#b91c1c;color:#fff}
+.br-act-dbl:hover:not(:disabled){background:#ef4444}
+.br-act-rdbl{background:#1d4ed8;border-color:#1e40af;color:#fff}
+.br-act-rdbl:hover:not(:disabled){background:#2563eb}
+.br-wait-msg{text-align:center;font-size:13.5px;font-weight:600;color:#4b5563;padding:8px 4px}
+
+/* Score Overlay Card */
+.br-score-card{width:min(420px,100%);background:#fffdf8;color:#1f2937;border-radius:14px;padding:16px 18px;box-shadow:0 10px 28px rgba(0,0,0,.38);border:2px solid #d4a017;text-align:center}
+.br-score-card h3{margin:0 0 6px;font-size:20px;font-family:Georgia,serif;color:#111827}
+.br-score-big{font-size:24px;font-weight:800;margin:6px 0}
+.br-score-pos{color:#15803d}
+.br-score-neg{color:#b91c1c}
+.br-score-rows{margin:10px 0 14px;text-align:left;font-size:13px;border-top:1px solid #e5e7eb;padding-top:8px}
+.br-score-row{display:flex;justify-content:space-between;padding:2px 0}
+
+/* Last trick popover */
+.br-last-trick-box{background:rgba(7,26,15,.86);border:1px solid rgba(251,191,36,.45);border-radius:12px;padding:8px 12px;margin:8px auto 0;max-width:440px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px}
+.br-lt-item{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#fef3c7;font-weight:700}
+.br-lt-item .br-card-svg{width:46px}
+
+/* Below-table drawer / info bar */
+.br-drawer{margin-top:14px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.br-drawer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.br-drawer h3{font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#4b5563;margin:0 0 8px}
+.br-link-row{display:flex;gap:6px;align-items:center}
+.br-link-box{flex:1;min-width:0;padding:6px 9px;border:1px solid #d1d5db;border-radius:7px;font-size:12.5px;font-family:monospace;background:#f9fafb;color:#111827}
+.br-seat-list{display:flex;flex-direction:column;gap:6px}
+.br-seat-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;padding:5px 8px;background:#f9fafb;border-radius:7px}
+.br-notice{background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600;margin-bottom:8px;text-align:center}
+
+/* Games lobby */
+.br-games-box{max-width:860px;margin:12px auto;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:18px;box-shadow:0 4px 14px rgba(0,0,0,.06)}
+.br-games-tbl{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:10px}
+.br-games-tbl th{text-align:left;padding:7px 8px;border-bottom:2px solid #e5e7eb;color:#4b5563;font-size:12px;text-transform:uppercase}
+.br-games-tbl td{padding:8px;border-bottom:1px solid #f3f4f6;vertical-align:middle}
+
+/* Mobile responsiveness (zero horizontal overflow at 390px) */
+@media (max-width: 680px) {
+  .br-wrap{padding:4px 4px 16px}
+  .br-topbar{padding:7px 8px;gap:5px}
+  .br-badge{padding:3px 7px;font-size:11.5px}
+  .br-felt{padding:8px 4px 12px;border-width:4px}
+  .br-table-grid{grid-template-columns:56px 1fr 56px;grid-template-rows:auto auto auto;gap:4px}
+  .br-plaque{padding:3px 6px;font-size:11px;gap:3px}
+  .br-side-back-item{width:24px;margin-left:-18px}
+  .br-side-dummy-card{width:24px;margin-left:-10px}
+  .br-hand-fan{padding:6px 2px 2px}
+  .br-card-btn{width:46px;margin-left:-21px}
+  .br-card-btn:first-child{margin-left:0}
+  .br-hand-north .br-card-btn{width:40px;margin-left:-18px}
+  .br-hand-north .br-card-btn:first-child{margin-left:0}
+  .br-trick-mat{min-height:175px;padding:4px}
+  .br-trick-card{width:48px}
+  .br-bid-area{padding:8px 6px}
+  .br-bid-btn{font-size:12px;min-height:30px;padding:3px 1px}
+  .br-hero-fan .br-fan-item{width:54px;margin:0 -12px}
+  .br-hero-banner{padding:20px 12px}
+}
+")
+
+;;; ---------------- Parenscript Client Script ----------------
+
+(defparameter *br-page-body-js*
+  (br-ps
+   '(progn
+     (defun safe-get (st k)
+       (ps:try (or (ps:chain st (get-item k)) "") (:catch (x) "")))
+     (defun safe-set (st k v)
+       (ps:try (ps:chain st (set-item k v)) (:catch (x) nil)))
+     (defun safe-rem (st k)
+       (ps:try (ps:chain st (remove-item k)) (:catch (x) nil)))
+     (defun set-input (id v fire?)
+       (let ((e (ps:chain document (get-element-by-id id))))
+         (when e
+           (unless (eql (ps:@ e value) v)
+             (setf (ps:@ e value) v)
+             (when fire?
+               (ps:chain e (dispatch-event (ps:new (-event "change")))))))))
+     (defun gen-key ()
+       (let ((k "")
+             (chars "abcdefghijklmnopqrstuvwxyz0123456789"))
+         (ps:try
+          (let ((a (ps:new (-uint8-array 16))))
+            (ps:chain crypto (get-random-values a))
+            (dotimes (i 16) (setf k (+ k (aref chars (rem (aref a i) 36))))))
+          (:catch (x)
+            (dotimes (i 16)
+              (setf k (+ k (aref chars (ps:chain -math (floor (* (ps:chain -math (random)) 36)))))))))
+         k))
+     (defun link-for (tt)
+       (let ((q (ps:new (-u-r-l-search-params (ps:@ location search)))))
+         (cond ((ps:chain q (get "d"))
+                (+ (ps:@ location origin) "/prompt-lab/d/" (ps:chain q (get "d"))
+                   "?d=" (ps:chain q (get "d")) "&table=" tt))
+               ((ps:chain q (get "session"))
+                (+ (ps:@ location origin) "/prompt-lab/app?session=" (ps:chain q (get "session"))
+                   "&table=" tt))
+               (t
+                (+ (ps:@ location origin) "/biritch?"
+                   (if (ps:chain q (get "backend"))
+                       (+ "backend=" (encode-u-r-i-component (ps:chain q (get "backend"))) "&")
+                       "")
+                   "table=" tt)))))
+     (defun sync-ui ()
+       (let* ((active (ps:chain document (query-selector "[data-br-table]")))
+              (hero (ps:chain document (get-element-by-id "br-hero")))
+              (root (ps:chain document (get-element-by-id "br-root")))
+              (tt (and active (ps:chain active (get-attribute "data-br-table")))))
+         (when hero
+           (setf (ps:@ hero style display) (if (and active tt (> (ps:@ tt length) 0)) "none" "")))
+         (when (and tt (> (ps:@ tt length) 0))
+           (safe-set local-storage "biritch-table" tt)
+           (let ((lb (ps:chain document (query-selector ".br-link-box")))
+                 (l (link-for tt)))
+             (when (and lb (not (eql (ps:@ lb value) l)))
+               (setf (ps:@ lb value) l))
+             (when (and (ps:@ history replace-state) (not (eql (ps:@ location href) l)))
+               (ps:try (ps:chain history (replace-state (ps:@ history state) "" l))
+                       (:catch (x) nil)))))
+         (when root
+           (let ((fc (eql (safe-get local-storage "biritch-4color") "1"))
+                 (btn (ps:chain document (get-element-by-id "br-4c-btn"))))
+             (if fc
+                 (ps:chain root class-list (add "br-four-color"))
+                 (ps:chain root class-list (remove "br-four-color")))
+             (when btn
+               (if fc
+                   (ps:chain btn class-list (add "br-active"))
+                   (ps:chain btn class-list (remove "br-active"))))))
+         (setf (ps:@ document title)
+               (if (ps:chain document (query-selector ".br-my-turn"))
+                   "Your turn - Biritch"
+                   "Biritch - Contract Bridge"))))
+     (defun ensure-keys ()
+       (let ((k (safe-get local-storage "biritch-visitor")))
+         (when (or (not k) (not (ps:chain (ps:regex "/^[a-z0-9]{16}$/") (test k))))
+           (setf k (gen-key))
+           (safe-set local-storage "biritch-visitor" k))
+         (set-input (ps:@ ids key) k nil)
+         (set-input (ps:@ ids act) k nil)
+         k))
+     (setf (ps:@ window br-copy-link)
+           (lambda ()
+             (let ((e (ps:chain document (query-selector ".br-link-box"))))
+               (when e
+                 (ps:chain e (select))
+                 (ps:try
+                  (if (ps:@ navigator clipboard)
+                      (ps:chain navigator clipboard (write-text (ps:@ e value)))
+                      (ps:chain document (exec-command "copy")))
+                  (:catch (x) nil))))))
+     (setf (ps:@ window br-toggle-4color)
+           (lambda ()
+             (let* ((root (ps:chain document (get-element-by-id "br-root")))
+                    (now-on (and root (ps:chain root class-list (toggle "br-four-color")))))
+               (safe-set local-storage "biritch-4color" (if now-on "1" "0"))
+               (let ((btn (ps:chain document (get-element-by-id "br-4c-btn"))))
+                 (when btn
+                   (if now-on
+                       (ps:chain btn class-list (add "br-active"))
+                       (ps:chain btn class-list (remove "br-active"))))))))
+     (let ((k (ensure-keys))
+           (q (ps:new (-u-r-l-search-params (ps:@ location search))))
+           (nm (safe-get local-storage "biritch-name")))
+       (let ((ne (ps:chain document (get-element-by-id (ps:@ ids name)))))
+         (when ne
+           (setf (ps:@ ne value) nm)
+           (ps:chain ne (add-event-listener
+                         "input"
+                         (lambda () (safe-set local-storage "biritch-name" (ps:@ ne value)))))))
+       (let ((url-t (or (ps:chain q (get "table")) "")))
+         (when (> (ps:@ url-t length) 0)
+           (set-input (ps:@ ids table) url-t nil))
+         (when (eql (typeof gdl-ajax) "function")
+           (set-timeout
+            (lambda ()
+              (ensure-keys)
+              (if (> (ps:@ url-t length) 0) (arrive-link) (arrive)))
+            200)))
+       (let ((root (ps:chain document (get-element-by-id "br-root"))))
+         (when (and root (eql (typeof -mutation-observer) "function"))
+           (let ((obs (ps:new (-mutation-observer (lambda () (ensure-keys) (sync-ui))))))
+             (ps:chain obs (observe root (ps:create "childList" t "subtree" t))))))
+       (sync-ui)
+       ;; Single lightweight heartbeat interval
+       (when (eql (typeof gdl-ajax) "function")
+         (set-interval (lambda () (ensure-keys) (poll)) 8000))))))
+
+(defun br-page-js (poll-call arrive-call link-call key-id act-id name-id table-id)
+  (format nil "(function(){
+function ev(){return {target:document.body,preventDefault:function(){},stopPropagation:function(){}};}
+function poll(){var event=ev();~a}
+function arrive(){var event=ev();~a}
+function arriveLink(){var event=ev();~a}
+var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
+~a
+})();" poll-call arrive-call link-call key-id act-id name-id table-id *br-page-body-js*))
+
+;;; ---------------- HTML Rendering Helpers ----------------
+
+(defun br-bid-html (bid)
+  (cond
+    ((eq bid :pass) "<span class='br-bid-pass-txt'>Pass</span>")
+    ((eq bid :double) "<span class='br-bid-dbl-txt'>X</span>")
+    ((eq bid :redouble) "<span class='br-bid-rdbl-txt'>XX</span>")
+    ((br-bid-p bid)
+     (let ((st (br-bid-strain bid)))
+       (format nil "<span class='~a'>~d~a</span>"
+               (br-suit-css-class st) (br-bid-level bid) (br-suit-symbol st))))
+    (t "")))
+
+(defun br-contract-html (contract)
+  (if (null contract)
+      "Bidding"
+      (let ((st (getf contract :strain)))
+        (format nil "<span class='~a'>~d~a</span>~a by ~a"
+                (br-suit-css-class st)
+                (getf contract :level)
+                (br-suit-symbol st)
+                (case (getf contract :doubled)
+                  (:double " <span class='br-bid-dbl-txt'>X</span>")
+                  (:redouble " <span class='br-bid-rdbl-txt'>XX</span>")
+                  (t ""))
+                (br-esc (br-seat-label (getf contract :declarer)))))))
+
+(defun br-auction-rows (dealer calls)
+  "Group auction CALLS into rows ordered W N E S."
+  (let* ((order '(:west :north :east :south))
+         (lead-blanks (position dealer order))
+         (cells (append (make-list lead-blanks :initial-element nil)
+                        (mapcar #'cdr calls)))
+         (rows nil))
+    (loop while cells do
+          (let ((row (loop repeat 4 collect (pop cells))))
+            (push row rows)))
+    (nreverse rows)))
+
+(defun br-render-auction-table (dealer calls)
+  (let ((rows (br-auction-rows dealer calls)))
+    (with-lhtml-string ()
+      (:table :class "br-auction-tbl"
+        (:thead (:tr (:th "W") (:th "N") (:th "E") (:th "S")))
+        (:tbody
+         (if (null rows)
+             (htm (:tr (:td :colspan "4" :style "color:#6b7280;font-weight:400"
+                            (fmt "Dealer: ~a — awaiting opening call" (br-esc (br-seat-label dealer))))))
+             (dolist (row rows)
+               (htm (:tr (dolist (cell row)
+                           (htm (:td (if cell (str (br-bid-html cell)) (str "&nbsp;"))))))))))))))
+
+(defun br-side-dummy-compact (hand)
+  "Compact grouped suit-row view of an exposed West/East dummy hand."
+  (with-lhtml-string ()
+    (:div :style "background:rgba(255,253,248,.94);color:#1f2937;border-radius:8px;padding:4px 6px;font-size:11.5px;font-weight:700;line-height:1.35;max-width:100%;box-shadow:0 3px 8px rgba(0,0,0,.3)"
+      (dolist (s *br-display-suits*)
+        (let ((cards (br-suit-cards hand s)))
+          (htm
+           (:div :class (br-suit-css-class s) :style "white-space:nowrap;overflow:hidden;text-overflow:ellipsis"
+                 (str (br-suit-symbol s)) " "
+                 (str (if cards
+                          (format nil "~{~a~^ ~}" (mapcar (lambda (c) (br-rank-label (br-card-rank c))) cards))
+                          "—")))))))))
+
+(defun br-hero-fan-html ()
+  (let ((cards (list (br-card :spades 14)
+                     (br-card :hearts 13)
+                     (br-card :diamonds 12)
+                     (br-card :clubs 11)
+                     (br-card :spades 10))))
+    (with-lhtml-string ()
+      (:div :class "br-hero-fan"
+        (dolist (c cards)
+          (htm (:div :class "br-fan-item" (str (br-card-svg c)))))))))
