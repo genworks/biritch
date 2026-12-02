@@ -445,6 +445,152 @@
           (gdl:the-object tbl (post-chat! vkey (format nil "msg ~d" i))))
     (check "chat capped at 30 messages" (= 30 (length (gdl:the-object tbl chat-messages))))))
 
+(defun test-replay-and-scrubber ()
+  (let* ((delay-sym (sym "*BR-BOT-DELAY*"))
+         (old-delay (symbol-value delay-sym))
+         (tbl (gdl:make-object (sym "BR-TABLE") :name "replay-unit-test"))
+         (vkey "replayvisitor123"))
+    (unwind-protect
+         (progn
+           (setf (symbol-value delay-sym) 0)
+           (dolist (s (gdl:list-elements (gdl:the-object tbl seats)))
+             (if (eq (gdl:the-object s seat) :south)
+                 (progn (gdl:the-object s (set-slot! :holder vkey))
+                        (gdl:the-object s (set-slot! :computer? nil)))
+                 (progn (gdl:the-object s (set-slot! :holder "computer"))
+                        (gdl:the-object s (set-slot! :computer? t)))))
+           (gdl:the-object tbl (deal-raw! 3))
+           (let ((orig-hands (copy-tree (gdl:the-object tbl initial-hands)))
+                 (orig-board (gdl:the-object tbl board-no))
+                 (orig-dealer (gdl:the-object tbl dealer)))
+             (gdl:the-object tbl (bid! vkey '(:bid 1 :spades)))
+             (sleep 0.1)
+             (check "replay-hand! succeeds" (eq :ok (gdl:the-object tbl (replay-hand!))))
+             (check "replay keeps exact 52-card deal" (equal orig-hands (gdl:the-object tbl hands)))
+             (check "replay keeps board and dealer"
+                    (and (= orig-board (gdl:the-object tbl board-no))
+                         (eq orig-dealer (gdl:the-object tbl dealer))))
+             (check "replay clears auction" (null (gdl:the-object tbl calls)))
+             (check "replay returns to bidding" (eq :bidding (gdl:the-object tbl phase)))))
+      (setf (symbol-value delay-sym) old-delay))))
+
+(defun test-double-dummy-solver ()
+  ;; Known 3-card exact ending: West leads 6D winning trick 1, South takes remaining 2 = exact 2
+  (let* ((end-hands '((:south . ((:spades . 14) (:spades . 13) (:hearts . 14)))
+                      (:north . ((:spades . 12) (:hearts . 5) (:clubs . 2)))
+                      (:east  . ((:spades . 5) (:hearts . 9) (:diamonds . 8)))
+                      (:west  . ((:spades . 4) (:hearts . 7) (:diamonds . 6)))))
+         (res (call-br "BR-DD-SOLVE" end-hands :south :nt :budget-ms 80)))
+    (check "3-card ending solved exactly" (getf res :exact?))
+    (check "3-card ending exact tricks = 2" (= 2 (getf res :tricks)))
+    (check "3-card ending fast (<50ms)" (< (getf res :elapsed-ms) 50)))
+  ;; Known 3-card exact ending where South holds all top spades (3/3 exact)
+  (let* ((end-all '((:south . ((:spades . 14) (:spades . 13) (:spades . 12)))
+                    (:north . ((:spades . 11) (:hearts . 2) (:clubs . 2)))
+                    (:east  . ((:spades . 5) (:spades . 4) (:spades . 3)))
+                    (:west  . ((:spades . 8) (:spades . 7) (:spades . 6)))))
+         (res (call-br "BR-DD-SOLVE" end-all :south :spades :budget-ms 80)))
+    (check "all-top ending solved exactly = 3" (and (getf res :exact?) (= 3 (getf res :tricks)))))
+  ;; Full 13-card analysis stays strictly bounded
+  (let* ((full (call-br "BR-DD-ANALYZE-DEAL" (call-br "BR-DEAL-HANDS") :south :nt :budget-ms 100)))
+    (check "full DD analysis returns tricks 0..13" (<= 0 (getf full :tricks) 13))
+    (check "full DD analysis returns all 5 strains" (= 5 (length (getf full :by-strain))))
+    (check "full DD analysis bounded <= 180ms" (<= (getf full :elapsed-ms) 180))))
+
+(defun test-conventions ()
+  ;; Weak Twos toggle
+  (let ((h-w2 (list (cons :spades 7) (cons :spades 4)
+                    (cons :hearts 13) (cons :hearts 12) (cons :hearts 10) (cons :hearts 8) (cons :hearts 5) (cons :hearts 2)
+                    (cons :diamonds 11) (cons :diamonds 6) (cons :diamonds 3)
+                    (cons :clubs 8) (cons :clubs 2))))
+    (check "Weak Two opens 2H when enabled"
+           (equal '(:bid 2 :hearts) (call-br "BR-AI-CHOOSE-BID" h-w2 :south nil :south '(:weak-twos t))))
+    (check "Weak Two passes when disabled"
+           (eq :pass (call-br "BR-AI-CHOOSE-BID" h-w2 :south nil :south '(:weak-twos nil)))))
+  ;; Negative Double toggle & explanation
+  (let* ((calls '((:north . (:bid 1 :clubs)) (:east . (:bid 1 :spades))))
+         (h-neg (list (cons :spades 6) (cons :spades 3)
+                      (cons :hearts 13) (cons :hearts 11) (cons :hearts 8) (cons :hearts 4)
+                      (cons :diamonds 14) (cons :diamonds 7) (cons :diamonds 5) (cons :diamonds 2)
+                      (cons :clubs 9) (cons :clubs 6) (cons :clubs 2))))
+    (check "Negative Double bids X when enabled"
+           (eq :double (call-br "BR-AI-CHOOSE-BID" h-neg :north calls :south '(:takeout-neg-doubles t))))
+    (check "Negative Double explained"
+           (not (null (search "Negative Double"
+                              (call-br "BR-EXPLAIN-BID" (append calls (list (cons :south :double))) 2 '(:takeout-neg-doubles t))))))
+    (check "Negative Double off does not double"
+           (not (eq :double (call-br "BR-AI-CHOOSE-BID" h-neg :north calls :south '(:takeout-neg-doubles nil))))))
+  ;; RKCB 1430 vs Blackwood
+  (let* ((calls-bw '((:north . (:bid 1 :spades)) (:east . :pass) (:south . (:bid 3 :spades))
+                     (:west . :pass) (:north . (:bid 4 :nt)) (:east . :pass)))
+         ;; Holds 1 Ace + King of spades = 2 keycards without Q of spades -> RKCB 5H; Blackwood 1 Ace -> 5D
+         (h-kc (list (cons :spades 13) (cons :spades 9) (cons :spades 6) (cons :spades 3)
+                     (cons :hearts 14) (cons :hearts 7) (cons :hearts 4)
+                     (cons :diamonds 12) (cons :diamonds 6) (cons :diamonds 2)
+                     (cons :clubs 9) (cons :clubs 5) (cons :clubs 2))))
+    (check "RKCB 1430 (2 keycards no Q) replies 5H"
+           (equal '(:bid 5 :hearts) (call-br "BR-AI-CHOOSE-BID" h-kc :north calls-bw :south '(:rkcb-1430 t))))
+    (check "Classic Blackwood (1 Ace) replies 5D"
+           (equal '(:bid 5 :diamonds) (call-br "BR-AI-CHOOSE-BID" h-kc :north calls-bw :south '(:rkcb-1430 nil))))
+    (check "RKCB 1430 explained"
+           (not (null (search "RKCB 1430" (call-br "BR-EXPLAIN-BID" calls-bw 4 '(:rkcb-1430 t)))))))
+  ;; Gerber 4C over 1NT
+  (let* ((calls-1nt '((:north . (:bid 1 :nt)) (:east . :pass)))
+         (h-17 (list (cons :spades 14) (cons :spades 13) (cons :spades 6)
+                     (cons :hearts 14) (cons :hearts 12) (cons :hearts 5)
+                     (cons :diamonds 13) (cons :diamonds 11) (cons :diamonds 4)
+                     (cons :clubs 9) (cons :clubs 7) (cons :clubs 5) (cons :clubs 2))))
+    (check "Gerber enabled bids 4C over 1NT with 17 HCP"
+           (equal '(:bid 4 :clubs) (call-br "BR-AI-CHOOSE-BID" h-17 :north calls-1nt :south '(:gerber t))))
+    (check "Gerber reply with 2 Aces is 4S"
+           (equal '(:bid 4 :spades)
+                  (call-br "BR-AI-CHOOSE-BID" h-17 :north
+                           (append calls-1nt (list (cons :south '(:bid 4 :clubs)) (cons :west :pass)))
+                           :north '(:gerber t))))
+    (check "Gerber 4C explained"
+           (not (null (search "Gerber"
+                              (call-br "BR-EXPLAIN-BID" (append calls-1nt (list (cons :south '(:bid 4 :clubs)))) 2 '(:gerber t))))))))
+
+(defun test-imp-match-and-pbn-lin ()
+  ;; WBF/ACBL IMP scale
+  (check "IMP 0 -> 0" (= 0 (call-br "BR-SCORE-DIFF-TO-IMPS" 0)))
+  (check "IMP 20 -> 1" (= 1 (call-br "BR-SCORE-DIFF-TO-IMPS" 20)))
+  (check "IMP 420 -> 9" (= 9 (call-br "BR-SCORE-DIFF-TO-IMPS" 420)))
+  (check "IMP -600 -> -12" (= -12 (call-br "BR-SCORE-DIFF-TO-IMPS" -600)))
+  (check "IMP 4500 -> 24" (= 24 (call-br "BR-SCORE-DIFF-TO-IMPS" 4500)))
+  ;; 4-Board IMP match records Table 2 comparison
+  (let* ((delay-sym (sym "*BR-BOT-DELAY*"))
+         (old-delay (symbol-value delay-sym))
+         (tbl (gdl:make-object (sym "BR-TABLE") :name "imp-unit-test"))
+         (vkey "impvisitor123456"))
+    (unwind-protect
+         (progn
+           (setf (symbol-value delay-sym) 0)
+           (gdl:the-object tbl (start-imp-match! vkey))
+           (check "IMP match mode set" (eq :imp-4 (gdl:the-object tbl match-mode)))
+           (gdl:the-object tbl (set-slot! :contract '(:level 3 :strain :nt :doubled nil :declarer :south :dummy :north)))
+           (gdl:the-object tbl (set-slot! :phase :playing))
+           (gdl:the-object tbl (set-slot! :turn :south))
+           (gdl:the-object tbl (claim! vkey 10))
+           (check "IMP comparison recorded for board 1" (= 1 (length (gdl:the-object tbl imp-results))))
+           (check "IMP entry has integer :imps" (integerp (getf (first (gdl:the-object tbl imp-results)) :imps))))
+      (setf (symbol-value delay-sym) old-delay)))
+  ;; PBN & BBO LIN export/import round-trip + XSS/garbage rejection
+  (let* ((hands (call-br "BR-DEAL-HANDS"))
+         (pbn (call-br "BR-EXPORT-PBN" hands 2 :east :ns '((:east . :pass) (:south . (:bid 1 :nt))) nil 0 0))
+         (lin (call-br "BR-EXPORT-LIN" hands 2 :east :ns '((:east . :pass) (:south . (:bid 1 :nt)))))
+         (from-pbn (call-br "BR-IMPORT-DEAL-STRING" pbn))
+         (from-lin (call-br "BR-IMPORT-DEAL-STRING" lin)))
+    (check "PBN export non-empty" (and (stringp pbn) (not (null (search "[Deal " pbn)))))
+    (check "PBN round-trip preserves exact 4 hands" (equal hands (getf from-pbn :hands)))
+    (check "PBN round-trip preserves board/dealer/vul"
+           (and (= 2 (getf from-pbn :board-no)) (eq :east (getf from-pbn :dealer)) (eq :ns (getf from-pbn :vul))))
+    (check "LIN export non-empty" (and (stringp lin) (not (null (search "md|" lin)))))
+    (check "LIN round-trip preserves exact 4 hands (including inferred East)" (equal hands (getf from-lin :hands)))
+    (check "LIN round-trip preserves dealer/vul" (and (eq :east (getf from-lin :dealer)) (eq :ns (getf from-lin :vul))))
+    (check "XSS payload rejected safely" (null (call-br "BR-IMPORT-DEAL-STRING" "<script>alert(1)</script>")))
+    (check "Malformed/duplicate PBN rejected" (null (call-br "BR-IMPORT-DEAL-STRING" "[Deal \"N:AAA.BBB.CCC.DDD ...\"]")))))
+
 (defun run-all ()
   (ensure-biritch-loaded)
   (setf *pass-count* 0 *fail-count* 0 *failures* nil)
@@ -460,6 +606,10 @@
   (test-claim-and-four-hand-review)
   (test-rubber-bridge-scoring)
   (test-lookahead-speed-and-chat-xss)
+  (test-replay-and-scrubber)
+  (test-double-dummy-solver)
+  (test-conventions)
+  (test-imp-match-and-pbn-lin)
   (list :passed *pass-count*
         :failed *fail-count*
         :ok (zerop *fail-count*)
