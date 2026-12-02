@@ -41,6 +41,7 @@
    (review-trick nil :settable)
    (hint nil :settable)
    (show-guide nil :settable)
+   (show-conv nil :settable)
    (beat 0 :settable)
    (shared (when (the my-table-name) (br-find-table (the my-table-name))))
    (beat-html
@@ -209,6 +210,7 @@
       (the show-last-trick)
       (the review-trick)
       (the show-guide)
+      (the show-conv)
       (let ((tbl (the shared)))
         (if (null tbl)
             ""
@@ -356,7 +358,7 @@
        (with-lhtml-string ()
          (:div :class (format nil "br-bid-area~:[~; br-my-turn~]" my-turn?)
                :role "region" :aria-label "Bidding box"
-           (str (br-render-auction-table dealer calls))
+           (str (br-render-auction-table dealer calls (the-object tbl conventions)))
            (when h
              (htm
               (:div :id "br-hint-box" :class "br-hint-box" :role "status" :aria-live "polite"
@@ -706,6 +708,10 @@
                      (htm
                       (:button :type "button" :id "br-undo-btn" :class "br-btn br-btn-sm br-btn-dark"
                                :disabled "disabled" "Undo"))))
+               (:button :type "button" :id "br-conv-btn"
+                        :class (format nil "br-btn br-btn-sm br-btn-dark~:[~; br-active~]" (the show-conv))
+                        :onclick (the (gdl-ajax-call :function-key :toggle-conv-panel))
+                        "Conventions")
                (:button :type "button" :id "br-guide-btn"
                         :class (format nil "br-btn br-btn-sm br-btn-dark~:[~; br-active~]" (the show-guide))
                         :onclick (the (gdl-ajax-call :function-key :toggle-guide))
@@ -735,6 +741,35 @@
                         :onclick (the (gdl-ajax-call :function-key :leave-table
                                                      :form-controls (list (the act-key-control))))
                         "Lobby")))
+           ;; Collapsible Compact Convention Card
+           (when (the show-conv)
+             (let ((cv (the-object tbl conventions)))
+               (htm
+                (:div :id "br-conv-card" :class "br-guide-panel" :style "margin:8px 0;padding:10px 14px"
+                  (:div :class "br-guide-head" :style "margin-bottom:8px;padding-bottom:6px"
+                    (:h2 :style "font-size:15px" "SAYC Convention Card")
+                    (:button :type "button" :class "br-btn br-btn-sm"
+                             :onclick (the (gdl-ajax-call :function-key :toggle-conv-panel)) "Close"))
+                  (:p :style "font-size:12.5px;color:#374151;margin:0 0 8px"
+                      "Base system: Standard American Yellow Card (15–17 1NT, 5-card majors, better minor, Stayman 2♣, Jacoby Transfers 2♦/2♥, Strong 2♣). Toggle optional conventions:")
+                  (:div :style "display:flex;flex-wrap:wrap;gap:6px"
+                    (dolist (spec '(("weak-twos" :weak-twos "Weak Twos (2♦/2♥/2♠)")
+                                    ("takeout-neg-doubles" :takeout-neg-doubles "Takeout & Negative Doubles")
+                                    ("rkcb-1430" :rkcb-1430 "RKCB 1430 (4NT)")
+                                    ("gerber" :gerber "Gerber (4♣ over NT)")))
+                      (let* ((code (first spec))
+                             (kw (second spec))
+                             (lbl (third spec))
+                             (on? (br-conv-on? cv kw)))
+                        (htm
+                         (:button :type "button"
+                                  :class (format nil "br-btn br-btn-sm~:[~; br-btn-primary~]" on?)
+                                  :data-conv (br-esc code)
+                                  :aria-pressed (if on? "true" "false")
+                                  :onclick (the (gdl-ajax-call :function-key :toggle-convention
+                                                               :arguments (list code)
+                                                               :form-controls (list (the act-key-control))))
+                                  (fmt "~a: ~a" lbl (if on? "On" "Off")))))))))))
            ;; Green Baize Felt Table
            (:div :class "br-felt"
              (:div :class "br-table-grid"
@@ -839,7 +874,7 @@
                (:div
                  (:h3 "Auction & History")
                  (when (and (the-object tbl calls) (not (eq ph :bidding)))
-                   (str (br-render-auction-table (the-object tbl dealer) (the-object tbl calls))))
+                   (str (br-render-auction-table (the-object tbl dealer) (the-object tbl calls) (the-object tbl conventions))))
                  (if (null (the-object tbl hand-history))
                      (htm (:p :class "br-note" :style "margin:0" "Completed hands will be listed here."))
                      (htm
@@ -1059,6 +1094,20 @@
    (toggle-guide ()
      (the (set-slot! :show-guide (not (the show-guide))))
      nil)
+   (toggle-conv-panel ()
+     (the (set-slot! :show-conv (not (the show-conv))))
+     nil)
+   (toggle-convention (code)
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+       (let ((kw (cond ((string= code "weak-twos") :weak-twos)
+                       ((string= code "takeout-neg-doubles") :takeout-neg-doubles)
+                       ((string= code "rkcb-1430") :rkcb-1430)
+                       ((string= code "gerber") :gerber))))
+         (when kw
+           (the (set-slot! :hint nil))
+           (the-object (the shared) (toggle-convention! kw))
+           (the (sync!)))))
+     nil)
    (clear-hint ()
      (the (set-slot! :hint nil))
      nil)
@@ -1072,7 +1121,7 @@
              (cond
                ((eq ph :bidding)
                 (let* ((hand (cdr (assoc seat (the-object tbl hands))))
-                       (h (br-ai-hint-bid hand (the-object tbl dealer) (the-object tbl calls) seat)))
+                       (h (br-ai-hint-bid hand (the-object tbl dealer) (the-object tbl calls) seat (the-object tbl conventions))))
                   (the (set-slot! :hint (append (list :kind :bid :seat seat) h)))))
                ((eq ph :playing)
                 (let* ((c (the-object tbl contract))

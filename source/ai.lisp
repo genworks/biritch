@@ -71,8 +71,45 @@
 (defun br-top-honors-count (hand suit)
   (count-if (lambda (c) (and (eq (br-card-suit c) suit) (>= (br-card-rank c) 11))) hand))
 
+(defparameter *br-default-conventions*
+  '(:weak-twos t
+    :takeout-neg-doubles t
+    :rkcb-1430 nil
+    :gerber nil)
+  "Active bidding conventions plist (beginner-friendly SAYC defaults).")
+
+(defun br-conv-on? (conv key)
+  (getf (or conv *br-default-conventions*) key))
+
 (defun br-ace-count (hand)
   (count 14 hand :key #'br-card-rank))
+
+(defun br-keycard-count (hand trump-suit)
+  (+ (br-ace-count hand)
+     (if (and trump-suit (member (br-card trump-suit 13) hand :test #'equal)) 1 0)))
+
+(defun br-rkcb-1430-reply (hand trump-suit)
+  (let ((kc (br-keycard-count hand trump-suit))
+        (has-q (and trump-suit (member (br-card trump-suit 12) hand :test #'equal))))
+    (case kc
+      ((1 4) '(:bid 5 :clubs))
+      ((0 3) '(:bid 5 :diamonds))
+      (2 (if has-q '(:bid 5 :spades) '(:bid 5 :hearts)))
+      (t '(:bid 5 :clubs)))))
+
+(defun br-gerber-reply (aces)
+  (case (mod aces 4)
+    (0 '(:bid 4 :diamonds))
+    (1 '(:bid 4 :hearts))
+    (2 '(:bid 4 :spades))
+    (t '(:bid 4 :nt))))
+
+(defun br-gerber-aces-from-bid (bid)
+  (cond ((equal bid '(:bid 4 :diamonds)) 0)
+        ((equal bid '(:bid 4 :hearts)) 1)
+        ((equal bid '(:bid 4 :spades)) 2)
+        ((equal bid '(:bid 4 :nt)) 3)
+        (t nil)))
 
 (defun br-blackwood-reply (aces)
   (case (mod aces 4)
@@ -99,7 +136,7 @@
       candidate
       :pass))
 
-(defun br-ai-opening-bid (hand)
+(defun br-ai-opening-bid (hand &optional conv)
   (let* ((hcp (br-hand-hcp hand))
          (tp (+ hcp (br-length-pts hand)))
          (bal (br-balanced-p hand))
@@ -122,8 +159,9 @@
                   *br-suits*))
        (let ((s (br-longest-suit hand)))
          (list :bid 3 s)))
-      ;; Weak 2-level opening in S, H, or D
-      ((and (<= 5 hcp 10)
+      ;; Weak 2-level opening in S, H, or D (when :weak-twos convention is enabled)
+      ((and (br-conv-on? conv :weak-twos)
+            (<= 5 hcp 10)
             (or (and (= ns 6) (>= (br-top-honors-count hand :spades) 2) (< nh 4))
                 (and (= nh 6) (>= (br-top-honors-count hand :hearts) 2) (< ns 4))
                 (and (= nd 6) (>= (br-top-honors-count hand :diamonds) 2) (< ns 4) (< nh 4))))
@@ -134,7 +172,7 @@
        '(:bid 3 :clubs))
       (t :pass))))
 
-(defun br-ai-respond (hand p-bid)
+(defun br-ai-respond (hand p-bid &optional conv)
   (let* ((hcp (br-hand-hcp hand))
          (bal (br-balanced-p hand))
          (ns (br-suit-len hand :spades))
@@ -153,6 +191,7 @@
       ((and (= plvl 1) (eq pst :nt))
        (cond ((and (>= ns 5) (>= ns nh)) '(:bid 2 :hearts))   ; Jacoby Transfer -> 2S
              ((>= nh 5) '(:bid 2 :diamonds))                 ; Jacoby Transfer -> 2H
+             ((and (br-conv-on? conv :gerber) (>= hcp 16)) '(:bid 4 :clubs))
              ((>= hcp 18) '(:bid 6 :nt))
              ((>= hcp 16) '(:bid 4 :nt))
              ((>= hcp 10)
@@ -162,7 +201,8 @@
              (t :pass)))
       ;; Responding to 2NT (20-21)
       ((and (= plvl 2) (eq pst :nt))
-       (cond ((>= hcp 13) '(:bid 6 :nt))
+       (cond ((and (br-conv-on? conv :gerber) (>= hcp 12)) '(:bid 4 :clubs))
+             ((>= hcp 13) '(:bid 6 :nt))
              ((>= hcp 5)
               (cond ((>= ns 5) '(:bid 4 :spades))
                     ((>= nh 5) '(:bid 4 :hearts))
@@ -208,7 +248,7 @@
                (t :pass))))
       (t :pass))))
 
-(defun br-ai-rebid (hand my-bids partner-bids last-contract)
+(defun br-ai-rebid (hand my-bids partner-bids last-contract &optional conv)
   (let* ((hcp (br-hand-hcp hand))
          (tp (+ hcp (br-length-pts hand)))
          (my-first (first my-bids))
@@ -218,10 +258,28 @@
          (cur-st (br-bid-strain cur-bid))
          (own-contract? (member cur-bid (append my-bids partner-bids) :test #'equal)))
     (cond
-      ;; Answering partner's Blackwood 4NT (when our side already bid a suit)
+      ;; Answering partner's Gerber 4C over 1NT/2NT
+      ((and (br-conv-on? conv :gerber)
+            (equal p-last '(:bid 4 :clubs))
+            (member my-first '((:bid 1 :nt) (:bid 2 :nt)) :test #'equal))
+       (br-gerber-reply (br-ace-count hand)))
+      ;; Continuing after we asked Gerber 4C and partner replied 4D/4H/4S/4NT
+      ((and (br-conv-on? conv :gerber)
+            (equal (car (last my-bids)) '(:bid 4 :clubs))
+            p-last
+            (br-gerber-aces-from-bid p-last))
+       (let* ((p-aces (br-gerber-aces-from-bid p-last))
+              (my-aces (br-ace-count hand))
+              (total-aces (if (and (= p-aces 0) (= my-aces 0)) 4 (+ p-aces my-aces))))
+         (cond ((and (>= total-aces 4) (>= hcp 18)) '(:bid 7 :nt))
+               ((>= total-aces 3) '(:bid 6 :nt))
+               (t '(:bid 4 :nt)))))
+      ;; Answering partner's Blackwood / RKCB 1430 4NT (when our side already bid a suit)
       ((and (equal p-last '(:bid 4 :nt))
             (br-agreed-suit my-bids partner-bids))
-       (br-blackwood-reply (br-ace-count hand)))
+       (if (br-conv-on? conv :rkcb-1430)
+           (br-rkcb-1430-reply hand (br-agreed-suit my-bids partner-bids))
+           (br-blackwood-reply (br-ace-count hand))))
       ;; Continuing after we asked Blackwood 4NT and partner answered 5C/5D/5H/5S
       ((and (equal (car (last my-bids)) '(:bid 4 :nt))
             p-last
@@ -329,7 +387,7 @@
                (t :pass))))
       (t :pass))))
 
-(defun br-ai-compete (hand dealer calls seat last-contract doubled)
+(defun br-ai-compete (hand dealer calls seat last-contract doubled &optional conv)
   (let* ((hcp (br-hand-hcp hand))
          (bal (br-balanced-p hand))
          (opp-bid (cdr last-contract))
@@ -345,7 +403,21 @@
                         collect (cdr e))))
     (cond
       ((>= (length my-bids) 1) :pass)
-      ;; Support partner's overcall
+      ;; Negative Double when partner opened 1-level and RHO overcalled (6+ HCP, 4+ unbid major)
+      ((and (br-conv-on? conv :takeout-neg-doubles)
+            partner-bids
+            (null doubled)
+            (not (eq (br-side (car last-contract)) my-side))
+            (= (br-bid-level (first partner-bids)) 1)
+            (<= opp-lvl 2)
+            (>= hcp (if (= opp-lvl 1) 6 8))
+            (some (lambda (m)
+                    (and (not (eq m opp-st))
+                         (not (eq m (br-bid-strain (first partner-bids))))
+                         (>= (br-suit-len hand m) 4)))
+                  '(:hearts :spades)))
+       :double)
+      ;; Support partner's opening/overcall
       ((and partner-bids (not (eq (br-side (car last-contract)) my-side)))
        (let* ((pb (car (last partner-bids)))
               (pst (br-bid-strain pb))
@@ -379,8 +451,9 @@
               (b2 (list :bid 2 best)))
          (cond ((and (>= len 5) (>= hon 2) (<= 8 hcp 16) (br-legal-bid? dealer calls seat b1)) b1)
                ((and (>= len 5) (>= hon 2) (<= 10 hcp 16) (br-legal-bid? dealer calls seat b2)) b2)
-               ;; Takeout double
-               ((and (null doubled)
+               ;; Takeout double (when :takeout-neg-doubles is enabled)
+               ((and (br-conv-on? conv :takeout-neg-doubles)
+                     (null doubled)
                      (>= hcp 12)
                      (member opp-st *br-suits*)
                      (<= (br-suit-len hand opp-st) 2)
@@ -389,8 +462,8 @@
                (t :pass))))
       (t :pass))))
 
-(defun br-ai-choose-bid (hand dealer calls seat)
-  "Choose a legal SAYC-inspired bid for SEAT."
+(defun br-ai-choose-bid (hand dealer calls seat &optional conv)
+  "Choose a legal SAYC-inspired bid for SEAT under active CONVENTIONS."
   (when (> (length calls) 24)
     (return-from br-ai-choose-bid :pass))
   (let* ((st (br-auction-state dealer calls))
@@ -405,14 +478,14 @@
                          collect (cdr e)))
          (cand
           (cond
-            ((null lc) (br-ai-opening-bid hand))
+            ((null lc) (br-ai-opening-bid hand conv))
             ((and (null my-bids) p-bids (null opp-bids))
-             (br-ai-respond hand (car (last p-bids))))
+             (br-ai-respond hand (car (last p-bids)) conv))
             ((and my-bids (null opp-bids))
-             (br-ai-rebid hand my-bids p-bids lc))
+             (br-ai-rebid hand my-bids p-bids lc conv))
             ((and my-bids (eq (br-side (car lc)) (br-side seat)))
-             (br-ai-rebid hand my-bids p-bids lc))
-            (t (br-ai-compete hand dealer calls seat lc dbl)))))
+             (br-ai-rebid hand my-bids p-bids lc conv))
+            (t (br-ai-compete hand dealer calls seat lc dbl conv)))))
     (br-safe-bid dealer calls seat cand)))
 
 ;;; ---------------- Card Play AI ----------------
@@ -780,9 +853,9 @@
 (defun br-card-pretty (card)
   (format nil "~a~a" (br-rank-label (br-card-rank card)) (br-suit-symbol (br-card-suit card))))
 
-(defun br-ai-hint-bid (hand dealer calls seat)
+(defun br-ai-hint-bid (hand dealer calls seat &optional conv)
   "Return plist (:bid BID :code CODE :label LABEL :reason STRING) explaining why."
-  (let* ((bid (br-ai-choose-bid hand dealer calls seat))
+  (let* ((bid (br-ai-choose-bid hand dealer calls seat conv))
          (hcp (br-hand-hcp hand))
          (tp (+ hcp (br-length-pts hand)))
          (bal (br-balanced-p hand))
@@ -839,6 +912,8 @@
                   (format nil "Partner opened 1NT and you have ~d hearts — bid 2♦ (Jacoby Transfer) to ask partner to bid 2♥." (br-suit-len hand :hearts)))
                  ((and (= plvl 1) (eq pst :nt) (equal bid '(:bid 2 :hearts)))
                   (format nil "Partner opened 1NT and you have ~d spades — bid 2♥ (Jacoby Transfer) to ask partner to bid 2♠." (br-suit-len hand :spades)))
+                 ((and (br-conv-on? conv :gerber) (member plvl '(1 2)) (eq pst :nt) (equal bid '(:bid 4 :clubs)))
+                  (format nil "Partner opened ~a and you have ~d HCP — bid 4♣ (Gerber) to ask partner for Aces." plbl hcp))
                  ((and (= plvl 1) (eq pst :nt) (equal bid '(:bid 2 :clubs)))
                   (format nil "Partner opened 1NT and you have ~d HCP with a 4-card major — bid 2♣ (Stayman) to ask if partner has a 4-card major." hcp))
                  ((and (= plvl 1) (eq pst :nt) (br-bid-p bid) (eq (br-bid-strain bid) :nt))
@@ -873,8 +948,14 @@
                  ((eq bid :pass)
                   (format nil "With ~d HCP, the current contract (~a) is a good stopping spot — Pass."
                           hcp (br-bid-label (cdr lc))))
+                 ((and (br-conv-on? conv :gerber) (equal p-last '(:bid 4 :clubs))
+                       (member my-first '((:bid 1 :nt) (:bid 2 :nt)) :test #'equal))
+                  (format nil "Partner asked for Aces with Gerber 4♣ — you hold ~d Ace~:p, so reply ~a." (br-ace-count hand) label))
                  ((and (equal p-last '(:bid 4 :nt)) (br-agreed-suit my-bids p-bids))
-                  (format nil "Partner asked for Aces with Blackwood 4NT — you hold ~d Ace~:p, so reply ~a." (br-ace-count hand) label))
+                  (if (br-conv-on? conv :rkcb-1430)
+                      (format nil "Partner asked for keycards (RKCB 1430) — you hold ~d keycard~:p, so reply ~a."
+                              (br-keycard-count hand (br-agreed-suit my-bids p-bids)) label)
+                      (format nil "Partner asked for Aces with Blackwood 4NT — you hold ~d Ace~:p, so reply ~a." (br-ace-count hand) label)))
                  ((equal bid '(:bid 4 :nt))
                   (format nil "With ~d HCP and a strong fit, bid 4NT (Blackwood) to ask partner how many Aces they hold." hcp))
                  ((and (equal my-first '(:bid 1 :nt)) (equal p-last '(:bid 2 :diamonds)) (equal bid '(:bid 2 :hearts)))
@@ -899,9 +980,11 @@
                  ((eq bid :pass)
                   (format nil "Opponents bid ~a and you have ~d HCP — safest choice here is Pass." opp-lbl hcp))
                  ((eq bid :double)
-                  (if (<= (br-bid-level (cdr lc)) 2)
-                      (format nil "Opponents bid ~a; you have ~d HCP with support for the unbid suits — make a takeout Double (X)." opp-lbl hcp)
-                      (format nil "You have ~d HCP with strong trump honors against ~a — Double (X) for penalty." hcp opp-lbl)))
+                  (cond ((and p-bids (<= (br-bid-level (cdr lc)) 2))
+                         (format nil "Partner opened and opponents overcalled ~a; you have ~d HCP with a 4+ card unbid major — make a Negative Double (X)." opp-lbl hcp))
+                        ((<= (br-bid-level (cdr lc)) 2)
+                         (format nil "Opponents bid ~a; you have ~d HCP with support for the unbid suits — make a takeout Double (X)." opp-lbl hcp))
+                        (t (format nil "You have ~d HCP with strong trump honors against ~a — Double (X) for penalty." hcp opp-lbl))))
                  ((and (br-bid-p bid) (eq (br-bid-strain bid) :nt))
                   (format nil "Opponents bid ~a; you have ~d HCP balanced with a stopper — overcall ~a." opp-lbl hcp label))
                  ((br-bid-p bid)
@@ -914,7 +997,7 @@
                  (t (format nil "Recommended call: ~a." label))))))))
     (list :bid bid :code (br-bid-code bid) :label label :reason reason)))
 
-(defun br-explain-bid (calls index)
+(defun br-explain-bid (calls index &optional conv)
   "Return a crisp 1-line plain-English SAYC meaning for call INDEX in chronological CALLS."
   (let* ((entry (nth index calls))
          (seat (car entry))
@@ -938,11 +1021,14 @@
               (format nil "Pass: content with partnership's ~a contract" (br-bid-label (cdr last-c))))
              (t "Pass: no further action")))
       ((eq bid :double)
-       (if (and last-c (<= (br-bid-level (cdr last-c)) 2) (null my-prior))
-           (format nil "Takeout Double: 12+ HCP, short in ~a, support for unbid suits"
-                   (br-suit-word (br-bid-strain (cdr last-c))))
-           (format nil "Penalty Double: strong defense expecting to defeat ~a"
-                   (if last-c (br-bid-label (cdr last-c)) "the contract"))))
+       (cond ((and (br-conv-on? conv :takeout-neg-doubles)
+                   p-prior (null my-prior) last-c (<= (br-bid-level (cdr last-c)) 2))
+              "Negative Double: 6+ HCP showing 4+ cards in the unbid major(s) after opponents' overcall")
+             ((and last-c (<= (br-bid-level (cdr last-c)) 2) (null my-prior))
+              (format nil "Takeout Double: 12+ HCP, short in ~a, support for unbid suits"
+                      (br-suit-word (br-bid-strain (cdr last-c)))))
+             (t (format nil "Penalty Double: strong defense expecting to defeat ~a"
+                        (if last-c (br-bid-label (cdr last-c)) "the contract")))))
       ((eq bid :redouble)
        "Redouble: strong confidence in making the doubled contract")
       ;; Opening bids (first non-pass bid of the auction)
@@ -960,14 +1046,32 @@
                ((>= lvl 3)
                 (format nil "Preempt ~a: 5–10 HCP, long ~a suit" lbl (br-suit-word st)))
                (t (format nil "Opening ~a" lbl)))))
-      ;; Blackwood 4NT & responses
+      ;; Gerber 4C over 1NT/2NT & responses
+      ((and (br-conv-on? conv :gerber)
+            (equal bid '(:bid 4 :clubs))
+            (member p-first '((:bid 1 :nt) (:bid 2 :nt)) :test #'equal))
+       "Gerber 4♣: asking partner how many Aces they hold over No-Trump")
+      ((and (br-conv-on? conv :gerber)
+            (equal p-last '(:bid 4 :clubs))
+            (member my-first '((:bid 1 :nt) (:bid 2 :nt)) :test #'equal)
+            (br-gerber-aces-from-bid bid))
+       (let ((a (br-gerber-aces-from-bid bid)))
+         (if (= a 0) "Gerber reply: 0 or 4 Aces" (format nil "Gerber reply: ~d Ace~:p" a))))
+      ;; Blackwood / RKCB 1430 4NT & responses
       ((and (equal bid '(:bid 4 :nt)) (br-agreed-suit my-prior p-prior))
-       "Blackwood 4NT: asking partner how many Aces they hold")
+       (if (br-conv-on? conv :rkcb-1430)
+           "RKCB 1430 (4NT): asking partner for keycards (4 Aces + King of trumps)"
+           "Blackwood 4NT: asking partner how many Aces they hold"))
       ((and (equal p-last '(:bid 4 :nt)) (br-agreed-suit my-prior p-prior) (br-blackwood-aces-from-bid bid))
-       (let ((a (br-blackwood-aces-from-bid bid)))
-         (if (= a 0)
-             "Blackwood reply: 0 or 4 Aces"
-             (format nil "Blackwood reply: ~d Ace~:p" a))))
+       (if (br-conv-on? conv :rkcb-1430)
+           (cond ((equal bid '(:bid 5 :clubs)) "RKCB 1430 reply: 1 or 4 keycards")
+                 ((equal bid '(:bid 5 :diamonds)) "RKCB 1430 reply: 0 or 3 keycards")
+                 ((equal bid '(:bid 5 :hearts)) "RKCB 1430 reply: 2 keycards without Trump Queen")
+                 (t "RKCB 1430 reply: 2 keycards with Trump Queen"))
+           (let ((a (br-blackwood-aces-from-bid bid)))
+             (if (= a 0)
+                 "Blackwood reply: 0 or 4 Aces"
+                 (format nil "Blackwood reply: ~d Ace~:p" a)))))
       ;; Responses directly over partner's 1NT
       ((and (null my-prior) (equal p-first '(:bid 1 :nt)) (null opp-prior))
        (cond ((equal bid '(:bid 2 :clubs)) "Stayman: 8+ HCP, asks partner for a 4-card major")

@@ -619,7 +619,7 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
             (push row rows)))
     (nreverse rows)))
 
-(defun br-render-auction-table (dealer calls)
+(defun br-render-auction-table (dealer calls &optional conv)
   (let ((rows (br-auction-rows dealer calls)))
     (with-lhtml-string ()
       (:div :class "br-auction-wrap"
@@ -635,7 +635,7 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
                          (if cell
                              (let* ((idx (car cell))
                                     (bid (cdr cell))
-                                    (meaning (br-explain-bid calls idx))
+                                    (meaning (br-explain-bid calls idx conv))
                                     (esc-m (br-esc meaning)))
                                (htm (:td (:button :type "button" :class "br-bid-cell"
                                                   :title esc-m :data-meaning esc-m
