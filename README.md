@@ -5,7 +5,9 @@ Contract Bridge in your browser, built as a modular `cl-lite` Gendl / Prompt Lab
 ## Features
 
 - **Complete Contract Bridge Engine**: Standard 52-card deck, 16-board Duplicate dealer and vulnerability rotation, full bidding auction (`1C`–`7NT`, Pass, Double, Redouble, passed-out hands, exact declarer and dummy determination), strict follow-suit card play, and exact Duplicate Bridge scoring (part-scores, games, small/grand slams, doubled/redoubled trick values, overtricks, insult bonuses, and NV/V undertrick penalties).
-- **SAYC-Inspired Computer AI**: Natural openings, responses, Stayman, overcalls, and doubles, plus sensible card play (4th-best/honor leads, 2nd hand low, 3rd hand high, cheap 4th-hand wins, ruffing, and weak-suit discards).
+- **SAYC Computer AI, Conventions & Lookahead Play**: Natural openings, responses, Stayman, Jacoby Transfers (`2D -> 2H`, `2H -> 2S`), Blackwood `4NT`, plus optional Convention Card toggles (**Weak Twos**, **Takeout & Negative Doubles**, **RKCB 1430**, **Gerber `4C`**), void-aware Monte Carlo lookahead play (`< 45 ms/play`), and time-bounded **Double-Dummy** optimal-trick analysis on end-of-hand review.
+- **Beginner & Study Tools**: Plain-English **Hint** explanations, solo **Undo**, collapsible **Bridge Quick Guide** and **Convention Card**, hover/tap **Auction Bid Meanings**, readable trick-completion pause, **Last Trick** peek, **Replay Hand**, and a per-page **Trick-by-Trick History Scrubber**.
+- **Duplicate, Rubber Bridge & 4-Board IMP Mini-Match**: Play standard Duplicate, **Rubber Bridge** (Below/Above-the-Line, automatic vulnerability, 500/700 Rubber bonuses, We/They pad), or **4-Board IMP Matches** with instant Table 2 computer IMP comparison, plus standard **`.pbn` / BBO `.lin` Export & Import**, procedural WebAudio cues, live HTML-escaped Table Chat, and keyboard/ARIA accessibility.
 - **Beginner-Friendly Learning Aids**:
   - **Hint** button in both Bidding and Card Play highlighting the suggested bid or card with a plain-English 1-sentence explanation of why.
   - **Undo / Take back** button in solo play against the computer to cleanly revert to your previous decision point.

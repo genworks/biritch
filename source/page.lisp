@@ -53,6 +53,7 @@
 .br-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 16px;border-radius:9px;border:1px solid #d1d5db;background:#fff;color:#1f2937;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s,transform .1s}
 .br-btn:hover:not(:disabled){background:#f3f4f6;border-color:#9ca3af}
 .br-btn:disabled{opacity:.45;cursor:not-allowed}
+.br-btn:focus-visible,.br-bid-btn:focus-visible,.br-scrub-btn:focus-visible,.br-bid-cell:focus-visible{outline:2.5px solid #fbbf24;outline-offset:2px}
 .br-btn-primary{background:#166534;border-color:#14532d;color:#fff}
 .br-btn-primary:hover:not(:disabled){background:#15803d;border-color:#166534}
 .br-btn-lg{padding:12px 22px;font-size:16px;border-radius:11px;width:100%}
@@ -117,8 +118,24 @@
 .br-trick-slot-e{grid-column:3;grid-row:2}
 .br-trick-slot-s{grid-column:2;grid-row:3}
 .br-trick-compass{grid-column:2;grid-row:2;width:44px;height:44px;border-radius:50%;background:rgba(15,46,29,.8);border:1.5px solid rgba(251,191,36,.45);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fef3c7;letter-spacing:.04em}
-.br-trick-card{width:clamp(54px,7vw,70px);filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}
-.br-trick-faded .br-trick-card{opacity:.72}
+@keyframes br-slide-n{from{opacity:0;transform:translateY(-16px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes br-slide-s{from{opacity:0;transform:translateY(16px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes br-slide-w{from{opacity:0;transform:translateX(-16px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes br-slide-e{from{opacity:0;transform:translateX(16px) scale(.94)}to{opacity:1;transform:none}}
+.br-trick-card{width:clamp(54px,7vw,70px);filter:drop-shadow(0 4px 8px rgba(0,0,0,.45));transition:transform .16s ease,opacity .16s ease}
+.br-trick-slot-n .br-trick-card{animation:br-slide-n .18s ease-out}
+.br-trick-slot-s .br-trick-card{animation:br-slide-s .18s ease-out}
+.br-trick-slot-w .br-trick-card{animation:br-slide-w .18s ease-out}
+.br-trick-slot-e .br-trick-card{animation:br-slide-e .18s ease-out}
+.br-trick-faded .br-trick-card{opacity:.8;animation:none}
+.br-trick-winner-card .br-card-svg{box-shadow:0 0 0 2.5px #fbbf24;border-radius:7px}
+.br-scrubber{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;margin-top:8px;padding:6px 8px;background:rgba(7,26,15,.68);border:1px solid rgba(255,255,255,.16);border-radius:10px;max-width:100%}
+.br-scrub-btn{appearance:none;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#f8fafc;border-radius:6px;padding:3px 7px;font-size:12px;font-weight:700;cursor:pointer;min-height:26px}
+.br-scrub-btn:hover:not(:disabled){background:rgba(255,255,255,.24)}
+.br-scrub-btn:disabled{opacity:.38;cursor:not-allowed}
+.br-scrub-btn.br-active{background:#fbbf24;border-color:#f59e0b;color:#111827}
+.br-review-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:6px;padding:5px 12px;border-radius:999px;background:#fef3c7;color:#78350f;border:1px solid #f59e0b;font-size:12.5px;font-weight:700}
+@media (prefers-reduced-motion: reduce){.br-trick-card,.br-card-btn{animation:none !important;transition:none !important}}
 .br-trick-banner{margin-top:6px;padding:4px 12px;border-radius:999px;background:rgba(7,26,15,.72);color:#fef3c7;font-size:12.5px;font-weight:600;text-align:center}
 
 /* Bidding Area & Bidding Box */
@@ -126,6 +143,9 @@
 .br-auction-tbl{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px;text-align:center}
 .br-auction-tbl th{background:#f3f4f6;color:#374151;padding:4px 6px;border-bottom:1px solid #d1d5db;font-weight:700}
 .br-auction-tbl td{padding:4px 6px;border-bottom:1px solid #f3f4f6;font-weight:700}
+.br-bid-cell{appearance:none;border:none;background:transparent;font:inherit;font-weight:700;cursor:pointer;padding:2px 6px;border-radius:5px;width:100%;transition:background .12s}
+.br-bid-cell:hover,.br-bid-cell.br-bid-sel{background:#fef3c7}
+.br-bid-meaning{font-size:12px;color:#374151;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;padding:5px 8px;margin:-4px 0 8px;text-align:left;min-height:26px}
 .br-bid-pass-txt{color:#15803d}
 .br-bid-dbl-txt{color:#dc2626}
 .br-bid-rdbl-txt{color:#1d4ed8}
@@ -143,8 +163,15 @@
 .br-act-rdbl:hover:not(:disabled){background:#2563eb}
 .br-wait-msg{text-align:center;font-size:13.5px;font-weight:600;color:#4b5563;padding:8px 4px}
 
-/* Score Overlay Card */
-.br-score-card{width:min(420px,100%);background:#fffdf8;color:#1f2937;border-radius:14px;padding:16px 18px;box-shadow:0 10px 28px rgba(0,0,0,.38);border:2px solid #d4a017;text-align:center}
+/* Score Overlay Card & 4-Hand Review */
+.br-score-card{width:min(540px,100%);background:#fffdf8;color:#1f2937;border-radius:14px;padding:14px 16px;box-shadow:0 10px 28px rgba(0,0,0,.38);border:2px solid #d4a017;text-align:center}
+.br-claim-box{background:#eff6ff;color:#1e3a8a;border:1.5px solid #3b82f6;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:13px;text-align:center;width:min(440px,100%)}
+.br-review-wrap{margin:10px 0 12px;text-align:left;border-top:1px solid #e5e7eb;padding-top:10px}
+.br-review-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#4b5563;margin:0 0 6px;text-align:center}
+.br-review-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.br-review-hand{background:#faf8f2;border:1px solid #e5e0d0;border-radius:8px;padding:6px 8px;font-size:12px;line-height:1.35}
+.br-review-head{display:flex;justify-content:space-between;align-items:center;font-weight:700;color:#111827;margin-bottom:3px;border-bottom:1px solid #ece7d9;padding-bottom:2px}
+.br-review-suit{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .br-score-card h3{margin:0 0 6px;font-size:20px;font-family:Georgia,serif;color:#111827}
 .br-score-big{font-size:24px;font-weight:800;margin:6px 0}
 .br-score-pos{color:#15803d}
@@ -190,6 +217,21 @@
 .br-guide-card h3{margin:0 0 5px;font-size:13.5px;font-weight:700;color:#14532d}
 .br-guide-card p{margin:0 0 4px}
 .br-guide-card p:last-child{margin-bottom:0}
+
+/* Rubber Bridge We/They Score Pad & Table Chat */
+.br-rubber-pad{background:#faf8f2;border:1px solid #d6d0be;border-radius:9px;padding:8px 10px;margin:8px 0;font-size:12.5px}
+.br-rubber-grid{display:grid;grid-template-columns:1fr 1fr;text-align:center}
+.br-rubber-col{padding:2px 6px}
+.br-rubber-col:first-child{border-right:1.5px solid #9ca3af}
+.br-rubber-head{font-weight:800;color:#14532d;padding-bottom:3px;border-bottom:1px solid #e5e7eb}
+.br-rubber-above{padding:4px 0;color:#374151;min-height:22px}
+.br-rubber-line{border-top:2px solid #1f2937;padding:4px 0;font-weight:800;color:#111827}
+.br-chat-log{max-height:135px;overflow-y:auto;background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:6px 8px;margin-bottom:6px;font-size:12.5px;line-height:1.4;text-align:left}
+.br-chat-msg{margin-bottom:3px;word-break:break-word}
+.br-chat-msg:last-child{margin-bottom:0}
+.br-chat-who{font-weight:700;color:#14532d;margin-right:4px}
+.br-chat-form{display:flex;gap:6px;align-items:center}
+.br-chat-form input{flex:1;min-width:0;padding:6px 8px;border:1px solid #d1d5db;border-radius:7px;font-size:13px}
 
 /* Jumbo-Index Large Cards accessibility mode */
 .br-face-jumbo{display:none}
@@ -299,6 +341,62 @@
                        (+ "backend=" (encode-u-r-i-component (ps:chain q (get "backend"))) "&")
                        "")
                    "table=" tt)))))
+     (ps:var audio-ctx nil)
+     (ps:var last-cue nil)
+     (defun sound-on? ()
+       (not (eql (safe-get local-storage "biritch-sound") "0")))
+     (defun play-cue (kind)
+       (when (sound-on?)
+         (ps:try
+          (let ((ctor (or (ps:@ window -audio-context) (ps:@ window webkit-audio-context))))
+            (when ctor
+              (unless audio-ctx (setf audio-ctx (ps:new (ctor))))
+              (when (eql (ps:@ audio-ctx state) "suspended")
+                (ps:chain audio-ctx (resume)))
+              (let ((now (ps:@ audio-ctx current-time)))
+                (cond
+                  ((eql kind "card")
+                   (let* ((sr (ps:@ audio-ctx sample-rate))
+                          (len (ps:chain -math (floor (* sr 0.032))))
+                          (buf (ps:chain audio-ctx (create-buffer 1 len sr)))
+                          (data (ps:chain buf (get-channel-data 0))))
+                     (dotimes (i len)
+                       (setf (aref data i) (* (- (* (ps:chain -math (random)) 2) 1) (ps:chain -math (exp (/ (* -1 i) (/ len 3)))))))
+                     (let ((src (ps:chain audio-ctx (create-buffer-source)))
+                           (flt (ps:chain audio-ctx (create-biquad-filter)))
+                           (g (ps:chain audio-ctx (create-gain))))
+                       (setf (ps:@ src buffer) buf
+                             (ps:@ flt type) "bandpass"
+                             (ps:@ flt frequency value) 1100
+                             (ps:@ g gain value) 0.14)
+                       (ps:chain src (connect flt))
+                       (ps:chain flt (connect g))
+                       (ps:chain g (connect (ps:@ audio-ctx destination)))
+                       (ps:chain src (start now)))))
+                  ((eql kind "trick")
+                   (let ((osc (ps:chain audio-ctx (create-oscillator)))
+                         (g (ps:chain audio-ctx (create-gain))))
+                     (setf (ps:@ osc type) "sine")
+                     (ps:chain osc frequency (set-value-at-time 420 now))
+                     (ps:chain osc frequency (exponential-ramp-to-value-at-time 560 (+ now 0.11)))
+                     (ps:chain g gain (set-value-at-time 0.06 now))
+                     (ps:chain g gain (exponential-ramp-to-value-at-time 0.001 (+ now 0.14)))
+                     (ps:chain osc (connect g))
+                     (ps:chain g (connect (ps:@ audio-ctx destination)))
+                     (ps:chain osc (start now))
+                     (ps:chain osc (stop (+ now 0.15)))))
+                  (t
+                   (let ((osc (ps:chain audio-ctx (create-oscillator)))
+                         (g (ps:chain audio-ctx (create-gain))))
+                     (setf (ps:@ osc type) "triangle")
+                     (ps:chain osc frequency (set-value-at-time 520 now))
+                     (ps:chain g gain (set-value-at-time 0.045 now))
+                     (ps:chain g gain (exponential-ramp-to-value-at-time 0.001 (+ now 0.04)))
+                     (ps:chain osc (connect g))
+                     (ps:chain g (connect (ps:@ audio-ctx destination)))
+                     (ps:chain osc (start now))
+                     (ps:chain osc (stop (+ now 0.045)))))))))
+          (:catch (x) nil))))
      (defun sync-ui ()
        (let* ((active (ps:chain document (query-selector "[data-br-table]")))
               (hero (ps:chain document (get-element-by-id "br-hero")))
@@ -319,7 +417,10 @@
            (let ((fc (eql (safe-get local-storage "biritch-4color") "1"))
                  (lc (eql (safe-get local-storage "biritch-large-cards") "1"))
                  (btn4 (ps:chain document (get-element-by-id "br-4c-btn")))
-                 (btnl (ps:chain document (get-element-by-id "br-large-btn"))))
+                 (btnl (ps:chain document (get-element-by-id "br-large-btn")))
+                 (btns (ps:chain document (get-element-by-id "br-sound-btn")))
+                 (son (sound-on?))
+                 (cue (and active (ps:chain active (get-attribute "data-br-cue")))))
              (if fc
                  (ps:chain root class-list (add "br-four-color"))
                  (ps:chain root class-list (remove "br-four-color")))
@@ -335,7 +436,19 @@
                (if lc
                    (ps:chain btnl class-list (add "br-active"))
                    (ps:chain btnl class-list (remove "br-active")))
-               (ps:chain btnl (set-attribute "aria-pressed" (if lc "true" "false"))))))
+               (ps:chain btnl (set-attribute "aria-pressed" (if lc "true" "false"))))
+             (when btns
+               (if son
+                   (ps:chain btns class-list (add "br-active"))
+                   (ps:chain btns class-list (remove "br-active")))
+               (ps:chain btns (set-attribute "aria-pressed" (if son "true" "false")))
+               (let ((lbl (if son "Sound: On" "Sound: Off")))
+                 (unless (eql (ps:@ btns text-content) lbl)
+                   (setf (ps:@ btns text-content) lbl))))
+             (when (and cue (> (ps:@ cue length) 0))
+               (when (and (not (eql last-cue nil)) (not (eql cue last-cue)))
+                 (play-cue (aref (ps:chain cue (split ":")) 0)))
+               (setf last-cue cue))))
          (setf (ps:@ document title)
                (if (ps:chain document (query-selector ".br-my-turn"))
                    "Your turn - Biritch"
@@ -348,6 +461,26 @@
          (set-input (ps:@ ids key) k nil)
          (set-input (ps:@ ids act) k nil)
          k))
+     (setf (ps:@ window br-show-bid-meaning)
+           (lambda (btn)
+             (let* ((box (and btn (ps:chain btn (closest ".br-auction-wrap"))))
+                    (out (and box (ps:chain box (query-selector ".br-bid-meaning"))))
+                    (txt (and btn (ps:chain btn (get-attribute "data-meaning")))))
+               (when box
+                 (ps:chain box (query-selector-all ".br-bid-cell.br-bid-sel")
+                           (for-each (lambda (x) (ps:chain x class-list (remove "br-bid-sel"))))))
+               (when btn (ps:chain btn class-list (add "br-bid-sel")))
+               (when (and out txt) (setf (ps:@ out text-content) txt)))))
+     (setf (ps:@ window br-copy-el)
+           (lambda (id)
+             (let ((e (ps:chain document (get-element-by-id id))))
+               (when e
+                 (ps:chain e (select))
+                 (ps:try
+                  (if (ps:@ navigator clipboard)
+                      (ps:chain navigator clipboard (write-text (ps:@ e value)))
+                      (ps:chain document (exec-command "copy")))
+                  (:catch (x) nil))))))
      (setf (ps:@ window br-copy-link)
            (lambda ()
              (let ((e (ps:chain document (query-selector ".br-link-box"))))
@@ -369,6 +502,12 @@
                        (ps:chain btn class-list (add "br-active"))
                        (ps:chain btn class-list (remove "br-active")))
                    (ps:chain btn (set-attribute "aria-pressed" (if now-on "true" "false"))))))))
+     (setf (ps:@ window br-toggle-sound)
+           (lambda ()
+             (let ((now-on (not (sound-on?))))
+               (safe-set local-storage "biritch-sound" (if now-on "1" "0"))
+               (sync-ui)
+               (when now-on (play-cue "bid")))))
      (setf (ps:@ window br-toggle-large-cards)
            (lambda ()
              (let* ((root (ps:chain document (get-element-by-id "br-root")))
@@ -402,6 +541,40 @@
          (when (and root (eql (typeof -mutation-observer) "function"))
            (let ((obs (ps:new (-mutation-observer (lambda () (ensure-keys) (sync-ui))))))
              (ps:chain obs (observe root (ps:create "childList" t "subtree" t))))))
+       (ps:chain document
+                 (add-event-listener
+                  "keydown"
+                  (lambda (e)
+                    (when (or (ps:@ e ctrl-key) (ps:@ e meta-key) (ps:@ e alt-key))
+                      (return-from nil))
+                    (let* ((ae (ps:@ document active-element))
+                           (tag (and ae (ps:@ ae tag-name))))
+                      (when (or (eql tag "INPUT") (eql tag "TEXTAREA") (eql tag "SELECT")
+                                (and ae (ps:@ ae is-content-editable)))
+                        (return-from nil))
+                      (let ((k (ps:@ e key)))
+                        (cond
+                          ((or (eql k "ArrowRight") (eql k "ArrowLeft"))
+                           (let* ((cards (ps:chain -array (from (ps:chain document (query-selector-all ".br-card-btn.br-legal:not(:disabled)")))))
+                                  (bids (ps:chain -array (from (ps:chain document (query-selector-all ".br-bid-area .br-bid-btn:not(:disabled)")))))
+                                  (list (if (> (ps:@ cards length) 0) cards bids)))
+                             (when (> (ps:@ list length) 0)
+                               (ps:chain e (prevent-default))
+                               (let* ((cur (ps:chain list (index-of ae)))
+                                      (step (if (eql k "ArrowRight") 1 -1))
+                                      (next (if (< cur 0)
+                                                (if (eql k "ArrowRight") 0 (- (ps:@ list length) 1))
+                                                (rem (+ cur step (ps:@ list length)) (ps:@ list length)))))
+                                 (ps:chain (aref list next) (focus))))))
+                          ((or (eql k "h") (eql k "H"))
+                           (let ((btn (ps:chain document (get-element-by-id "br-hint-btn"))))
+                             (when (and btn (not (ps:@ btn disabled))) (ps:chain btn (click)))))
+                          ((or (eql k "u") (eql k "U"))
+                           (let ((btn (ps:chain document (get-element-by-id "br-undo-btn"))))
+                             (when (and btn (not (ps:@ btn disabled))) (ps:chain btn (click)))))
+                          ((or (eql k "l") (eql k "L"))
+                           (let ((btn (ps:chain document (get-element-by-id "br-last-trick-btn"))))
+                             (when (and btn (not (ps:@ btn disabled))) (ps:chain btn (click)))))))))))
        (sync-ui)
        ;; Single lightweight heartbeat interval
        (when (eql (typeof gdl-ajax) "function")
@@ -445,29 +618,42 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
                 (br-esc (br-seat-label (getf contract :declarer)))))))
 
 (defun br-auction-rows (dealer calls)
-  "Group auction CALLS into rows ordered W N E S."
+  "Group auction CALLS into rows ordered W N E S, carrying (index . bid) pairs."
   (let* ((order '(:west :north :east :south))
          (lead-blanks (position dealer order))
-         (cells (append (make-list lead-blanks :initial-element nil)
-                        (mapcar #'cdr calls)))
+         (indexed (loop for entry in calls for idx from 0 collect (cons idx (cdr entry))))
+         (cells (append (make-list lead-blanks :initial-element nil) indexed))
          (rows nil))
     (loop while cells do
           (let ((row (loop repeat 4 collect (pop cells))))
             (push row rows)))
     (nreverse rows)))
 
-(defun br-render-auction-table (dealer calls)
+(defun br-render-auction-table (dealer calls &optional conv)
   (let ((rows (br-auction-rows dealer calls)))
     (with-lhtml-string ()
-      (:table :class "br-auction-tbl"
-        (:thead (:tr (:th "W") (:th "N") (:th "E") (:th "S")))
-        (:tbody
-         (if (null rows)
-             (htm (:tr (:td :colspan "4" :style "color:#6b7280;font-weight:400"
-                            (fmt "Dealer: ~a — awaiting opening call" (br-esc (br-seat-label dealer))))))
-             (dolist (row rows)
-               (htm (:tr (dolist (cell row)
-                           (htm (:td (if cell (str (br-bid-html cell)) (str "&nbsp;"))))))))))))))
+      (:div :class "br-auction-wrap"
+        (:table :class "br-auction-tbl"
+          (:thead (:tr (:th "W") (:th "N") (:th "E") (:th "S")))
+          (:tbody
+           (if (null rows)
+               (htm (:tr (:td :colspan "4" :style "color:#6b7280;font-weight:400"
+                              (fmt "Dealer: ~a — awaiting opening call" (br-esc (br-seat-label dealer))))))
+               (dolist (row rows)
+                 (htm (:tr
+                       (dolist (cell row)
+                         (if cell
+                             (let* ((idx (car cell))
+                                    (bid (cdr cell))
+                                    (meaning (br-explain-bid calls idx conv))
+                                    (esc-m (br-esc meaning)))
+                               (htm (:td (:button :type "button" :class "br-bid-cell"
+                                                  :title esc-m :data-meaning esc-m
+                                                  :onclick "window.brShowBidMeaning(this)"
+                                                  (str (br-bid-html bid))))))
+                             (htm (:td (str "&nbsp;")))))))))))
+        (when calls
+          (htm (:div :class "br-bid-meaning" "Tap any bid above to see its meaning.")))))))
 
 (defun br-side-dummy-compact (hand)
   "Compact grouped suit-row view of an exposed West/East dummy hand."
@@ -513,3 +699,95 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
         (:h3 "4. Duplicate Scoring Basics")
         (:p "Make " (:strong "6 + bid level") " tricks to score. Minor = 20/trick, Major = 30/trick, NT = 40 first + 30 each.")
         (:p "Base trick score ≥ 100 wins a " (:strong "Game bonus") " (+300 NV / +500 Vul); under 100 wins " (:strong "+50 part-score") ". Falling short awards undertrick points to defenders.")))))
+
+(defun br-render-four-hands-review (initial-hands dealer contract &optional dd-analysis)
+  "Compact 4-hand starting deal review (N, E, S, W) with HCP and Double-Dummy optimal tricks."
+  (when initial-hands
+    (let ((dec (and contract (getf contract :declarer)))
+          (dum (and contract (getf contract :dummy))))
+      (with-lhtml-string ()
+        (:div :id "br-four-hands-review" :class "br-review-wrap"
+          (when dd-analysis
+            (htm
+             (:div :id "br-dd-analysis" :style "background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:6px 8px;margin-bottom:8px;font-size:12px;color:#14532d;text-align:center"
+               (:div :style "font-weight:700"
+                     (fmt "Optimal Play (~a): ~d trick~:p in ~a (~a)"
+                          (br-esc (br-seat-label (getf dd-analysis :declarer)))
+                          (getf dd-analysis :tricks)
+                          (br-suit-symbol (getf dd-analysis :strain))
+                          (if (getf dd-analysis :exact?) "Exact" "Est.")))
+               (:div :style "margin-top:2px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px"
+                     (dolist (kv (getf dd-analysis :by-strain))
+                       (htm (:span :class (br-suit-css-class (car kv)) :style "font-weight:700"
+                                   (fmt "~a ~d" (br-suit-symbol (car kv)) (cdr kv)))))))))
+          (:div :class "br-review-title" "All 4 Starting Hands")
+          (:div :class "br-review-grid"
+            (dolist (seat '(:north :east :south :west))
+              (let ((hand (cdr (assoc seat initial-hands))))
+                (htm
+                 (:div :class "br-review-hand"
+                   (:div :class "br-review-head"
+                     (:span (str (br-esc (br-seat-label seat)))
+                            (when (eq seat dealer) (htm " · D"))
+                            (when (eq seat dec) (htm " · Declarer"))
+                            (when (eq seat dum) (htm " · Dummy")))
+                     (:span :style "color:#6b7280" (fmt "~d HCP" (br-hand-hcp hand))))
+                   (dolist (s *br-display-suits*)
+                     (let ((cards (br-suit-cards hand s)))
+                       (htm
+                        (:div :class (format nil "br-review-suit ~a" (br-suit-css-class s))
+                              (str (br-suit-symbol s)) " "
+                              (str (if cards
+                                       (format nil "~{~a~^ ~}"
+                                               (mapcar (lambda (c) (br-rank-label (br-card-rank c))) cards))
+                                       "—"))))))))))))))))
+
+(defun br-render-rubber-pad (rubber-state)
+  "Compact We (N-S) / They (E-W) Rubber Bridge score pad."
+  (let ((ns-g (or (getf rubber-state :ns-games) 0))
+        (ew-g (or (getf rubber-state :ew-games) 0))
+        (ns-b (or (getf rubber-state :ns-below) 0))
+        (ew-b (or (getf rubber-state :ew-below) 0))
+        (ns-a (or (getf rubber-state :ns-above) 0))
+        (ew-a (or (getf rubber-state :ew-above) 0))
+        (rc (or (getf rubber-state :rubbers-completed) 0)))
+    (with-lhtml-string ()
+      (:div :id "br-rubber-pad" :class "br-rubber-pad"
+        (:div :style "font-size:11px;font-weight:700;text-transform:uppercase;color:#6b7280;text-align:center;margin-bottom:4px"
+              (fmt "Rubber Pad · ~d completed" rc))
+        (:div :class "br-rubber-grid"
+          (:div :class "br-rubber-col"
+            (:div :class "br-rubber-head" (fmt "N-S · Games ~d/2" ns-g))
+            (:div :class "br-rubber-above" (fmt "Above: ~d" ns-a))
+            (:div :class "br-rubber-line" (fmt "Below: ~d" ns-b)))
+          (:div :class "br-rubber-col"
+            (:div :class "br-rubber-head" (fmt "E-W · Games ~d/2" ew-g))
+            (:div :class "br-rubber-above" (fmt "Above: ~d" ew-a))
+            (:div :class "br-rubber-line" (fmt "Below: ~d" ew-b))))))))
+
+(defun br-render-imp-board (imp-results &optional board-no)
+  "Compact 4-Board Duplicate IMP Comparison Scoreboard (Your N-S vs Table 2 Computer N-S)."
+  (let ((tot (loop for r in imp-results sum (or (getf r :imps) 0))))
+    (with-lhtml-string ()
+      (:div :id "br-imp-board" :class "br-rubber-pad" :style "text-align:left"
+        (:div :style "display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:12px;font-weight:700;color:#14532d"
+              (:span (fmt "4-Board IMP Match (~d/4~:[~; · Complete!~])"
+                          (length imp-results) (>= (length imp-results) 4)))
+              (:span :style (format nil "color:~a" (cond ((plusp tot) "#15803d") ((minusp tot) "#b91c1c") (t "#374151")))
+                     (fmt "Total: ~@d IMP~:p" tot)))
+        (if (null imp-results)
+            (htm (:div :style "font-size:12px;color:#6b7280"
+                       (fmt "Playing Board ~d of 4 — Table 2 computer comparison appears after each board." (or board-no 1))))
+            (htm
+             (:table :class "br-auction-tbl" :style "margin-bottom:0;font-size:12px"
+               (:thead (:tr (:th "Bd") (:th "Your N-S") (:th "Table 2") (:th "IMPs")))
+               (:tbody
+                (dolist (r imp-results)
+                  (let ((im (or (getf r :imps) 0)))
+                    (htm
+                     (:tr
+                      (:td (fmt "~d" (getf r :board)))
+                      (:td (fmt "~@d" (or (getf r :my-ns) 0)))
+                      (:td (fmt "~@d (~a)" (or (getf r :t2-ns) 0) (br-esc (or (getf r :t2-contract) ""))))
+                      (:td :style (format nil "color:~a" (cond ((plusp im) "#15803d") ((minusp im) "#b91c1c") (t "#374151")))
+                           (fmt "~@d" im))))))))))))))
