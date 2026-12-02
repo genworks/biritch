@@ -16,6 +16,7 @@
 
 (defvar *br-lock* (bt:make-recursive-lock "biritch-registry"))
 (defvar *br-bot-delay* 0.18)
+(defvar *br-trick-pause* 1.05)
 (defvar *br-ps-pretty* nil)
 
 (defmacro br-with-lock (&body body)

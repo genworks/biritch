@@ -38,6 +38,7 @@
    (games-seen nil :settable)
    (games-message "" :settable)
    (show-last-trick nil :settable)
+   (review-trick nil :settable)
    (hint nil :settable)
    (show-guide nil :settable)
    (beat 0 :settable)
@@ -206,6 +207,7 @@
       (the notice)
       (the hint)
       (the show-last-trick)
+      (the review-trick)
       (the show-guide)
       (let ((tbl (the shared)))
         (if (null tbl)
@@ -412,12 +414,51 @@
                (htm
                 (:div :class "br-wait-msg"
                   (fmt "Waiting for ~a to bid..." (br-esc (br-seat-label turn))))))))))
+   (render-trick-scrubber (done)
+     (let* ((n (length done))
+            (rev (let ((r (the review-trick))) (and (integerp r) (<= 1 r n) r))))
+       (when (plusp n)
+         (with-lhtml-string ()
+           (:div :id "br-trick-scrubber" :class "br-scrubber" :aria-label "Trick history scrubber"
+             (:button :type "button" :class "br-scrub-btn" :title "First trick"
+                      :onclick (the (gdl-ajax-call :function-key :scrub-step :arguments (list "first")))
+                      "|<")
+             (:button :type "button" :class "br-scrub-btn" :title "Previous trick"
+                      :onclick (the (gdl-ajax-call :function-key :scrub-step :arguments (list "prev")))
+                      "<")
+             (loop for i from 1 to n do
+                   (htm
+                    (:button :type "button"
+                             :class (format nil "br-scrub-btn~:[~; br-active~]" (eql rev i))
+                             :data-scrub (format nil "~d" i)
+                             :onclick (the (gdl-ajax-call :function-key :scrub-trick
+                                                          :arguments (list (format nil "~d" i))))
+                             (fmt "~d" i))))
+             (:button :type "button" :class "br-scrub-btn" :title "Next trick"
+                      :onclick (the (gdl-ajax-call :function-key :scrub-step :arguments (list "next")))
+                      ">")
+             (:button :type "button" :class "br-scrub-btn" :title "Latest trick"
+                      :onclick (the (gdl-ajax-call :function-key :scrub-step :arguments (list "last")))
+                      ">|")
+             (when rev
+               (htm
+                (:button :type "button" :id "br-back-live-btn" :class "br-scrub-btn br-active"
+                         :onclick (the (gdl-ajax-call :function-key :scrub-step :arguments (list "live")))
+                         "Back to live"))))))))
    (render-trick-mat (tbl bottom-seat left-seat top-seat right-seat)
      (let* ((cur (the-object tbl current-trick))
             (done (the-object tbl completed-tricks))
+            (n-done (length done))
+            (rev-idx (let ((r (the review-trick))) (and (integerp r) (<= 1 r n-done) r)))
+            (rev-tr (when rev-idx (nth (1- rev-idx) done)))
             (last-done (car (last done)))
-            (show-faded? (and (null cur) (not (null last-done))))
-            (plays (if cur cur (getf last-done :plays)))
+            (show-faded? (and (null rev-tr) (null cur) (not (null last-done))))
+            (plays (cond (rev-tr (getf rev-tr :plays))
+                         (cur cur)
+                         (t (getf last-done :plays))))
+            (win-seat (cond (rev-tr (getf rev-tr :winner))
+                            (show-faded? (getf last-done :winner))
+                            (t nil)))
             (turn (the-object tbl turn))
             (c (the-object tbl contract))
             (dec (getf c :declarer))
@@ -425,9 +466,12 @@
             (my-seat (the (my-seat)))
             (banner
              (cond
+               (rev-tr
+                (format nil "Reviewing Trick ~d of ~d — won by ~a"
+                        rev-idx n-done (br-seat-label (getf rev-tr :winner))))
                (show-faded?
                 (format nil "Trick ~d won by ~a — ~a to lead"
-                        (length done)
+                        n-done
                         (br-seat-label (getf last-done :winner))
                         (if (and my-seat (eq my-seat (the-object tbl (effective-controller turn))))
                             (if (eq turn my-seat) "your" (format nil "~a's (you play)" (br-seat-label turn)))
@@ -438,27 +482,39 @@
                     (format nil "Play from ~a (~a)" (br-seat-label turn)
                             (if (eq turn dum) "Dummy" "Partner Declarer"))))
                (t (format nil "~a to play..." (br-seat-label turn))))))
-       (flet ((slot-card (seat) (cdr (assoc seat plays))))
+       (flet ((slot-card (seat) (cdr (assoc seat plays)))
+              (card-cls (seat) (if (eq seat win-seat) "br-trick-card br-trick-winner-card" "br-trick-card")))
          (with-lhtml-string ()
            (:div :class (format nil "br-trick-mat~:[~; br-trick-faded~]" show-faded?)
+                 :role "region" :aria-label "Current trick"
              (:div :class "br-trick-slot-n"
                (let ((card (slot-card top-seat)))
-                 (when card (htm (:div :class "br-trick-card" (str (br-card-svg card)))))))
+                 (when card (htm (:div :class (card-cls top-seat) (str (br-card-svg card)))))))
              (:div :class "br-trick-slot-w"
                (let ((card (slot-card left-seat)))
-                 (when card (htm (:div :class "br-trick-card" (str (br-card-svg card)))))))
-             (:div :class "br-trick-compass" (str (br-seat-short turn)))
+                 (when card (htm (:div :class (card-cls left-seat) (str (br-card-svg card)))))))
+             (:div :class "br-trick-compass" (str (if rev-tr (format nil "#~d" rev-idx) (br-seat-short turn))))
              (:div :class "br-trick-slot-e"
                (let ((card (slot-card right-seat)))
-                 (when card (htm (:div :class "br-trick-card" (str (br-card-svg card)))))))
+                 (when card (htm (:div :class (card-cls right-seat) (str (br-card-svg card)))))))
              (:div :class "br-trick-slot-s"
                (let ((card (slot-card bottom-seat)))
-                 (when card (htm (:div :class "br-trick-card" (str (br-card-svg card))))))))
-           (:div :class "br-trick-banner"
-             (str (br-esc banner))
-             (when (and my-seat (eq my-seat dum) (eq my-seat (the-object tbl (effective-controller dec))))
-               (htm (:span :style "display:block;font-size:11px;color:#bbf7d0;margin-top:2px"
-                           "Partner declared — you play the partnership cards"))))
+                 (when card (htm (:div :class (card-cls bottom-seat) (str (br-card-svg card))))))))
+           (if rev-tr
+               (htm
+                (:div :class "br-review-banner" :role "status" :aria-live "polite"
+                  (:span (str (br-esc banner)))
+                  (:button :type "button" :class "br-btn br-btn-sm"
+                           :onclick (the (gdl-ajax-call :function-key :scrub-step :arguments (list "live")))
+                           "Back to live")))
+               (htm
+                (:div :class "br-trick-banner" :role "status" :aria-live "polite"
+                  (str (br-esc banner))
+                  (when (and my-seat (eq my-seat dum) (eq my-seat (the-object tbl (effective-controller dec))))
+                    (htm (:span :style "display:block;font-size:11px;color:#bbf7d0;margin-top:2px"
+                                "Partner declared — you play the partnership cards"))))))
+           (when (plusp n-done)
+             (str (the (render-trick-scrubber done))))
            (let ((pc (the-object tbl pending-claim)))
              (when pc
                (let ((is-def? (and my-seat (not (eq (br-side my-seat) (br-side dec))))))
@@ -537,10 +593,32 @@
            (when (the-object tbl initial-hands)
              (str (br-render-four-hands-review (the-object tbl initial-hands)
                                                (the-object tbl dealer) c)))
-           (:button :type "button" :class "br-btn br-btn-primary br-btn-lg"
-                    :onclick (the (gdl-ajax-call :function-key :next-deal
-                                                 :form-controls (list (the act-key-control))))
-                    "Next deal")))))
+           (let* ((done (the-object tbl completed-tricks))
+                  (n-done (length done))
+                  (rev-idx (let ((r (the review-trick))) (and (integerp r) (<= 1 r n-done) r)))
+                  (rev-tr (when rev-idx (nth (1- rev-idx) done))))
+             (when (plusp n-done)
+               (htm
+                (when rev-tr
+                  (htm
+                   (:div :class "br-last-trick-box" :style "margin-bottom:8px"
+                     (:span :style "font-size:12px;font-weight:700;color:#fef08a"
+                            (fmt "Trick #~d (won by ~a):" rev-idx (br-seat-label (getf rev-tr :winner))))
+                     (dolist (p (getf rev-tr :plays))
+                       (htm
+                        (:div :class (format nil "br-lt-item~:[~; br-trick-winner-card~]" (eq (car p) (getf rev-tr :winner)))
+                          (:span (str (br-seat-short (car p))))
+                          (str (br-card-svg (cdr p) :mini? t))))))))
+                (str (the (render-trick-scrubber done))))))
+           (:div :style "display:flex;gap:8px;margin-top:10px"
+             (:button :type "button" :id "br-replay-btn" :class "br-btn br-btn-lg"
+                      :onclick (the (gdl-ajax-call :function-key :replay-hand
+                                                   :form-controls (list (the act-key-control))))
+                      "Replay hand")
+             (:button :type "button" :class "br-btn br-btn-primary br-btn-lg"
+                      :onclick (the (gdl-ajax-call :function-key :next-deal
+                                                   :form-controls (list (the act-key-control))))
+                      "Next deal"))))))
    (render-waiting-box (tbl)
      (let ((seated (the-object tbl (seated-count))))
        (with-lhtml-string ()
@@ -684,8 +762,8 @@
                               (length done) (br-seat-label (getf last-done :winner))))
                   (dolist (p (getf last-done :plays))
                     (htm
-                     (:div :class "br-lt-item"
-                       (:span (str (br-seat-short (car p))))
+                     (:div :class (format nil "br-lt-item~:[~; br-trick-winner-card~]" (eq (car p) (getf last-done :winner)))
+                       (:span (fmt "~a~:[~; ★~]" (br-seat-short (car p)) (eq (car p) (getf last-done :winner))))
                        (str (br-card-svg (cdr p) :mini? t)))))))))
            ;; Below-Table Info Drawer (Share link, Seats, Auction Recap, History)
            (:div :class "br-drawer"
@@ -699,6 +777,10 @@
                            :data-table (br-esc tname) :value "")
                    (:button :type "button" :class "br-btn br-btn-sm" :onclick "window.brCopyLink()" "Copy link"))
                  (:div :style "display:flex;flex-wrap:wrap;gap:6px;margin-top:10px"
+                   (:button :type "button" :id "br-drawer-replay-btn" :class "br-btn br-btn-sm"
+                            :onclick (the (gdl-ajax-call :function-key :replay-hand
+                                                         :form-controls (list (the act-key-control))))
+                            "Replay hand")
                    (:button :type "button" :class "br-btn br-btn-sm"
                             :onclick (the (gdl-ajax-call :function-key :next-deal
                                                          :form-controls (list (the act-key-control))))
@@ -904,9 +986,42 @@
              (the (set-slot! :notice (if (eq r :ok) "" "You must follow suit if able."))))
            (the (sync!)))))
      nil)
+   (replay-hand ()
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+       (the (set-slot! :hint nil))
+       (the (set-slot! :show-last-trick nil))
+       (the (set-slot! :review-trick nil))
+       (the (set-slot! :notice ""))
+       (the-object (the shared) (replay-hand!))
+       (the (sync!)))
+     nil)
+   (scrub-trick (idx-str)
+     (when (the shared)
+       (let* ((n (length (the-object (the shared) completed-tricks)))
+              (k (ignore-errors (parse-integer (or idx-str "") :junk-allowed t))))
+         (the (set-slot! :review-trick (if (and k (<= 1 k n)) k nil)))))
+     nil)
+   (scrub-step (dir)
+     (when (the shared)
+       (let* ((n (length (the-object (the shared) completed-tricks)))
+              (cur (the review-trick)))
+         (cond ((or (zerop n) (string= dir "live"))
+                (the (set-slot! :review-trick nil)))
+               ((string= dir "first")
+                (the (set-slot! :review-trick 1)))
+               ((string= dir "last")
+                (the (set-slot! :review-trick n)))
+               ((string= dir "prev")
+                (the (set-slot! :review-trick (max 1 (if cur (1- cur) n)))))
+               ((string= dir "next")
+                (if (or (null cur) (>= cur n))
+                    (the (set-slot! :review-trick nil))
+                    (the (set-slot! :review-trick (1+ cur))))))))
+     nil)
    (next-deal ()
      (when (and (the shared) (the (act-ok?)) (the (my-seat)))
        (the (set-slot! :show-last-trick nil))
+       (the (set-slot! :review-trick nil))
        (the (set-slot! :notice ""))
        (the-object (the shared) (next-deal!))
        (the (sync!)))

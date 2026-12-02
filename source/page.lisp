@@ -117,8 +117,24 @@
 .br-trick-slot-e{grid-column:3;grid-row:2}
 .br-trick-slot-s{grid-column:2;grid-row:3}
 .br-trick-compass{grid-column:2;grid-row:2;width:44px;height:44px;border-radius:50%;background:rgba(15,46,29,.8);border:1.5px solid rgba(251,191,36,.45);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fef3c7;letter-spacing:.04em}
-.br-trick-card{width:clamp(54px,7vw,70px);filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}
-.br-trick-faded .br-trick-card{opacity:.72}
+@keyframes br-slide-n{from{opacity:0;transform:translateY(-16px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes br-slide-s{from{opacity:0;transform:translateY(16px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes br-slide-w{from{opacity:0;transform:translateX(-16px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes br-slide-e{from{opacity:0;transform:translateX(16px) scale(.94)}to{opacity:1;transform:none}}
+.br-trick-card{width:clamp(54px,7vw,70px);filter:drop-shadow(0 4px 8px rgba(0,0,0,.45));transition:transform .16s ease,opacity .16s ease}
+.br-trick-slot-n .br-trick-card{animation:br-slide-n .18s ease-out}
+.br-trick-slot-s .br-trick-card{animation:br-slide-s .18s ease-out}
+.br-trick-slot-w .br-trick-card{animation:br-slide-w .18s ease-out}
+.br-trick-slot-e .br-trick-card{animation:br-slide-e .18s ease-out}
+.br-trick-faded .br-trick-card{opacity:.8;animation:none}
+.br-trick-winner-card .br-card-svg{box-shadow:0 0 0 2.5px #fbbf24;border-radius:7px}
+.br-scrubber{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;margin-top:8px;padding:6px 8px;background:rgba(7,26,15,.68);border:1px solid rgba(255,255,255,.16);border-radius:10px;max-width:100%}
+.br-scrub-btn{appearance:none;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#f8fafc;border-radius:6px;padding:3px 7px;font-size:12px;font-weight:700;cursor:pointer;min-height:26px}
+.br-scrub-btn:hover:not(:disabled){background:rgba(255,255,255,.24)}
+.br-scrub-btn:disabled{opacity:.38;cursor:not-allowed}
+.br-scrub-btn.br-active{background:#fbbf24;border-color:#f59e0b;color:#111827}
+.br-review-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:6px;padding:5px 12px;border-radius:999px;background:#fef3c7;color:#78350f;border:1px solid #f59e0b;font-size:12.5px;font-weight:700}
+@media (prefers-reduced-motion: reduce){.br-trick-card,.br-card-btn{animation:none !important;transition:none !important}}
 .br-trick-banner{margin-top:6px;padding:4px 12px;border-radius:999px;background:rgba(7,26,15,.72);color:#fef3c7;font-size:12.5px;font-weight:600;text-align:center}
 
 /* Bidding Area & Bidding Box */
