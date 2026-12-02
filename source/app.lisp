@@ -79,7 +79,12 @@
                        :onclick (the (gdl-ajax-call
                                       :function-key :play-computer
                                       :form-controls (list (the key-control) (the act-key-control) (the name-control))))
-                       "Play the computer"))
+                       "Play the computer")
+              (:button :type "button" :id "br-imp-match-btn" :class "br-btn br-btn-lg" :style "margin-top:8px"
+                       :onclick (the (gdl-ajax-call
+                                      :function-key :start-imp-match
+                                      :form-controls (list (the key-control) (the act-key-control) (the name-control))))
+                       "4-Board IMP Match"))
             (:div :class "br-panel-card"
               (:h2 "Play with friends")
               (str (the name-form))
@@ -599,6 +604,8 @@
                     (:div :class "br-score-row" :style "border-top:1px solid #d1d5db;margin-top:6px;padding-top:6px"
                       (:span "Match score")
                       (:strong (fmt "N-S ~d · E-W ~d" (the-object tbl ns-score) (the-object tbl ew-score))))))))
+           (when (eq (the-object tbl match-mode) :imp-4)
+             (str (br-render-imp-board (the-object tbl imp-results) (the-object tbl board-no))))
            (when (the-object tbl initial-hands)
              (str (br-render-four-hands-review (the-object tbl initial-hands)
                                                (the-object tbl dealer) c
@@ -839,7 +846,39 @@
                                      "Scoring: Rubber"
                                      "Scoring: Duplicate"))))
                  (when (eq (the-object tbl scoring-mode) :rubber)
-                   (str (br-render-rubber-pad (the-object tbl rubber-state)))))
+                   (str (br-render-rubber-pad (the-object tbl rubber-state))))
+                 (when (eq (the-object tbl match-mode) :imp-4)
+                   (str (br-render-imp-board (the-object tbl imp-results) (the-object tbl board-no))))
+                 (:details :id "br-pbn-panel" :style "margin-top:10px;text-align:left"
+                   (:summary :style "cursor:pointer;font-size:12.5px;font-weight:700;color:#374151" "Export / Import Deal (.pbn / .lin)")
+                   (:div :style "margin-top:6px;display:flex;flex-direction:column;gap:6px"
+                     (when (the-object tbl initial-hands)
+                       (let ((pbn (br-export-pbn (the-object tbl initial-hands) (the-object tbl board-no)
+                                                 (the-object tbl dealer) (the-object tbl vul)
+                                                 (the-object tbl calls) c
+                                                 (the-object tbl ns-tricks) (the-object tbl ew-tricks)))
+                             (lin (br-export-lin (the-object tbl initial-hands) (the-object tbl board-no)
+                                                 (the-object tbl dealer) (the-object tbl vul)
+                                                 (the-object tbl calls))))
+                         (htm
+                          (:div :style "display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:700;color:#4b5563"
+                            (:span "PBN")
+                            (:button :type "button" :class "br-btn br-btn-sm" :onclick "window.brCopyEl('br-pbn-out')" "Copy PBN"))
+                          (:textarea :id "br-pbn-out" :readonly "readonly" :rows "4"
+                                     :style "width:100%;font-family:monospace;font-size:11px;border:1px solid #d1d5db;border-radius:6px;padding:4px"
+                                     (str (br-esc pbn)))
+                          (:div :style "display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:700;color:#4b5563"
+                            (:span "BBO LIN")
+                            (:button :type "button" :class "br-btn br-btn-sm" :onclick "window.brCopyEl('br-lin-out')" "Copy LIN"))
+                          (:input :id "br-lin-out" :type "text" :readonly "readonly" :class "br-link-box"
+                                  :value (br-esc lin)))))
+                     (:div :style "font-size:11.5px;font-weight:700;color:#4b5563;margin-top:2px" "Paste .pbn or .lin deal to load:")
+                     (:div :class "br-chat-form"
+                       (str (the import-control form-control))
+                       (:button :type "button" :id "br-import-btn" :class "br-btn br-btn-primary br-btn-sm"
+                                :onclick (the (gdl-ajax-call :function-key :import-deal
+                                                             :form-controls (list (the act-key-control) (the import-control))))
+                                "Import")))))
                ;; Seats & Human/Computer toggles
                (:div
                  (:h3 "Seats")
@@ -934,6 +973,40 @@
                    (the-object tbl (take-seat! me open-seat)))))
              (the-object tbl (touch! me))
              (the (sync!))))))
+     nil)
+   (start-imp-match ()
+     (when (the (key-ok?))
+       (the (register-name!))
+       (the (set-slot! :watch-only nil))
+       (the (set-slot! :show-games nil))
+       (the (set-slot! :show-last-trick nil))
+       (the (set-slot! :review-trick nil))
+       (the (set-slot! :notice ""))
+       (let ((me (the visitor-id))
+             (name (br-fresh-table-name)))
+         (when me
+           (when (the shared) (the-object (the shared) (leave-seat! me)))
+           (the (switch-table! name))
+           (the-object (the table-control) (set-slot! :value name))
+           (let ((tbl (the shared)))
+             (the-object tbl (watch! self))
+             (the-object tbl (start-imp-match! me))
+             (the (sync!))))))
+     nil)
+   (import-deal ()
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+       (let* ((raw (or (the import-control value) ""))
+              (parsed (br-import-deal-string raw)))
+         (the-object (the import-control) (set-slot! :value ""))
+         (if parsed
+             (progn
+               (the (set-slot! :hint nil))
+               (the (set-slot! :review-trick nil))
+               (the (set-slot! :show-last-trick nil))
+               (the-object (the shared) (load-imported-deal! parsed))
+               (the (set-slot! :notice "Deal imported!"))
+               (the (sync!)))
+             (the (set-slot! :notice "Invalid PBN or LIN deal string — check that all 52 cards are valid.")))))
      nil)
    (play-computer ()
      (when (the (key-ok?))
@@ -1251,6 +1324,7 @@
    (name-control :type 'text-form-control :default "" :domain :string :ajax-submit-on-change? t)
    (table-control :type 'text-form-control :default "" :domain :string :ajax-submit-on-change? t)
    (chat-control :type 'text-form-control :default "" :domain :string)
+   (import-control :type 'text-form-control :default "" :domain :string)
    (guide-section :type 'base-html-div :inner-html (the guide-html))
    (table-section :type 'base-html-div :inner-html (the table-html))
    (games-section :type 'base-html-div :inner-html (the games-html))

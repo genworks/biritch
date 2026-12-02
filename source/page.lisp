@@ -471,6 +471,16 @@
                            (for-each (lambda (x) (ps:chain x class-list (remove "br-bid-sel"))))))
                (when btn (ps:chain btn class-list (add "br-bid-sel")))
                (when (and out txt) (setf (ps:@ out text-content) txt)))))
+     (setf (ps:@ window br-copy-el)
+           (lambda (id)
+             (let ((e (ps:chain document (get-element-by-id id))))
+               (when e
+                 (ps:chain e (select))
+                 (ps:try
+                  (if (ps:@ navigator clipboard)
+                      (ps:chain navigator clipboard (write-text (ps:@ e value)))
+                      (ps:chain document (exec-command "copy")))
+                  (:catch (x) nil))))))
      (setf (ps:@ window br-copy-link)
            (lambda ()
              (let ((e (ps:chain document (query-selector ".br-link-box"))))
@@ -754,3 +764,30 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
             (:div :class "br-rubber-head" (fmt "E-W · Games ~d/2" ew-g))
             (:div :class "br-rubber-above" (fmt "Above: ~d" ew-a))
             (:div :class "br-rubber-line" (fmt "Below: ~d" ew-b))))))))
+
+(defun br-render-imp-board (imp-results &optional board-no)
+  "Compact 4-Board Duplicate IMP Comparison Scoreboard (Your N-S vs Table 2 Computer N-S)."
+  (let ((tot (loop for r in imp-results sum (or (getf r :imps) 0))))
+    (with-lhtml-string ()
+      (:div :id "br-imp-board" :class "br-rubber-pad" :style "text-align:left"
+        (:div :style "display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:12px;font-weight:700;color:#14532d"
+              (:span (fmt "4-Board IMP Match (~d/4~:[~; · Complete!~])"
+                          (length imp-results) (>= (length imp-results) 4)))
+              (:span :style (format nil "color:~a" (cond ((plusp tot) "#15803d") ((minusp tot) "#b91c1c") (t "#374151")))
+                     (fmt "Total: ~@d IMP~:p" tot)))
+        (if (null imp-results)
+            (htm (:div :style "font-size:12px;color:#6b7280"
+                       (fmt "Playing Board ~d of 4 — Table 2 computer comparison appears after each board." (or board-no 1))))
+            (htm
+             (:table :class "br-auction-tbl" :style "margin-bottom:0;font-size:12px"
+               (:thead (:tr (:th "Bd") (:th "Your N-S") (:th "Table 2") (:th "IMPs")))
+               (:tbody
+                (dolist (r imp-results)
+                  (let ((im (or (getf r :imps) 0)))
+                    (htm
+                     (:tr
+                      (:td (fmt "~d" (getf r :board)))
+                      (:td (fmt "~@d" (or (getf r :my-ns) 0)))
+                      (:td (fmt "~@d (~a)" (or (getf r :t2-ns) 0) (br-esc (or (getf r :t2-contract) ""))))
+                      (:td :style (format nil "color:~a" (cond ((plusp im) "#15803d") ((minusp im) "#b91c1c") (t "#374151")))
+                           (fmt "~@d" im))))))))))))))

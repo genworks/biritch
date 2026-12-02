@@ -1351,3 +1351,33 @@ transposition table. Returns plist (:tricks N :exact? BOOL :nodes K :elapsed-ms 
             :exact? (getf main :exact?)
             :by-strain by-strain
             :elapsed-ms ms))))
+
+(defun br-simulate-fixed-deal (initial-hands board-no &optional conv)
+  "Fast (<2ms) 4-bot replay of INITIAL-HANDS at BOARD-NO for IMP Table 2 comparison.
+Returns plist (:ns-net INT :contract STR :result STR)."
+  (let* ((dealer (br-board-dealer board-no))
+         (vul (br-board-vul board-no))
+         (calls nil)
+         (ast nil))
+    (loop
+      (setf ast (br-auction-state dealer calls))
+      (unless (eq (getf ast :status) :bidding) (return))
+      (let* ((turn (getf ast :turn))
+             (hand (cdr (assoc turn initial-hands)))
+             (bid (br-ai-choose-bid hand dealer calls turn conv)))
+        (setf calls (append calls (list (cons turn bid))))))
+    (when (eq (getf ast :status) :passed-out)
+      (return-from br-simulate-fixed-deal
+        (list :ns-net 0 :contract "Passed out" :result "0")))
+    (let* ((c (getf ast :contract))
+           (strain (getf c :strain))
+           (dec (getf c :declarer))
+           (dec-side (br-side dec))
+           (dec-tricks (br-dd-rollout-full initial-hands dec strain))
+           (vul? (br-vulnerable-p vul dec-side))
+           (res (br-score-contract (getf c :level) strain (getf c :doubled) vul? dec-tricks))
+           (dscore (getf res :declarer-score))
+           (ns-net (if (eq dec-side :ns) dscore (- dscore))))
+      (list :ns-net ns-net
+            :contract (br-contract-label c)
+            :result (getf res :summary)))))

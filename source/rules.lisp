@@ -434,3 +434,223 @@ automatic game vulnerability, part-score clearing on game, and 500/700 rubber bo
                     :ew-delta ew-delta
                     :rubber? t
                     :summary summary)))))
+
+;;; ---------------- IMP Conversion & PBN / LIN Export / Import ----------------
+
+(defparameter *br-imp-thresholds*
+  #(10 40 80 120 160 210 260 310 360 420 490 590 740 890 1090 1290 1490 1740 1990 2240 2490 2990 3490 3990))
+
+(defun br-score-diff-to-imps (diff)
+  "Standard WBF/ACBL signed IMP conversion for raw score difference DIFF."
+  (let* ((a (abs diff))
+         (mag (or (position-if (lambda (lim) (<= a lim)) *br-imp-thresholds*) 24)))
+    (cond ((plusp diff) mag)
+          ((minusp diff) (- mag))
+          (t 0))))
+
+(defun br-pbn-rank-char (rank)
+  (case rank (14 #\A) (13 #\K) (12 #\Q) (11 #\J) (10 #\T) (t (digit-char rank))))
+
+(defun br-parse-pbn-rank (ch)
+  (case (char-upcase ch)
+    (#\A 14) (#\K 13) (#\Q 12) (#\J 11) (#\T 10)
+    (t (let ((d (digit-char-p ch))) (when (and d (<= 2 d 9)) d)))))
+
+(defun br-hand-to-pbn (hand)
+  "Format a single hand as S.H.D.C in descending rank order."
+  (format nil "~{~a~^.~}"
+          (loop for s in '(:spades :hearts :diamonds :clubs)
+                collect (coerce (mapcar #'br-pbn-rank-char
+                                        (sort (loop for c in hand when (eq (br-card-suit c) s) collect (br-card-rank c)) #'>))
+                                'string))))
+
+(defun br-hand-to-lin (hand)
+  "Format a single hand as S...H...D...C... for BBO .lin md|...|."
+  (with-output-to-string (out)
+    (loop for s in '(:spades :hearts :diamonds :clubs)
+          for ch across "SHDC" do
+          (write-char ch out)
+          (dolist (r (sort (loop for c in hand when (eq (br-card-suit c) s) collect (br-card-rank c)) #'>))
+            (write-char (br-pbn-rank-char r) out)))))
+
+(defun br-pbn-bid-str (bid)
+  (cond ((eq bid :pass) "Pass")
+        ((eq bid :double) "X")
+        ((eq bid :redouble) "XX")
+        ((br-bid-p bid)
+         (format nil "~d~a" (br-bid-level bid)
+                 (ecase (br-bid-strain bid) (:clubs "C") (:diamonds "D") (:hearts "H") (:spades "S") (:nt "NT"))))
+        (t "Pass")))
+
+(defun br-lin-bid-str (bid)
+  (cond ((eq bid :pass) "p")
+        ((eq bid :double) "d")
+        ((eq bid :redouble) "r")
+        ((br-bid-p bid)
+         (format nil "~d~a" (br-bid-level bid)
+                 (ecase (br-bid-strain bid) (:clubs "C") (:diamonds "D") (:hearts "H") (:spades "S") (:nt "N"))))
+        (t "p")))
+
+(defun br-export-pbn (initial-hands board-no dealer vul calls contract ns-tricks ew-tricks)
+  "Export deal in standard Portable Bridge Notation (.pbn)."
+  (when initial-hands
+    (with-output-to-string (out)
+      (format out "[Event \"Biritch\"]~%")
+      (format out "[Board \"~d\"]~%" (or board-no 1))
+      (format out "[Dealer \"~a\"]~%" (br-seat-short (or dealer :north)))
+      (format out "[Vulnerable \"~a\"]~%"
+              (ecase (or vul :none) (:none "None") (:ns "NS") (:ew "EW") (:both "All")))
+      (format out "[Deal \"N:~a ~a ~a ~a\"]~%"
+              (br-hand-to-pbn (cdr (assoc :north initial-hands)))
+              (br-hand-to-pbn (cdr (assoc :east initial-hands)))
+              (br-hand-to-pbn (cdr (assoc :south initial-hands)))
+              (br-hand-to-pbn (cdr (assoc :west initial-hands))))
+      (when contract
+        (format out "[Declarer \"~a\"]~%" (br-seat-short (getf contract :declarer)))
+        (format out "[Contract \"~d~a~a\"]~%"
+                (getf contract :level)
+                (ecase (getf contract :strain) (:clubs "C") (:diamonds "D") (:hearts "H") (:spades "S") (:nt "NT"))
+                (case (getf contract :doubled) (:double "X") (:redouble "XX") (t "")))
+        (let ((dec-tricks (if (eq (br-side (getf contract :declarer)) :ns) ns-tricks ew-tricks)))
+          (format out "[Result \"~d\"]~%" (or dec-tricks 0))))
+      (when calls
+        (format out "[Auction \"~a\"]~%" (br-seat-short (or dealer :north)))
+        (loop for entry in calls for i from 1 do
+              (write-string (br-pbn-bid-str (cdr entry)) out)
+              (write-char (if (zerop (mod i 4)) #\Newline #\Space) out))
+        (unless (zerop (mod (length calls) 4)) (terpri out))))))
+
+(defun br-export-lin (initial-hands board-no dealer vul calls)
+  "Export deal in standard BBO .lin format."
+  (when initial-hands
+    (let ((dnum (ecase (or dealer :north) (:south 1) (:west 2) (:north 3) (:east 4)))
+          (vch (ecase (or vul :none) (:none "o") (:ns "n") (:ew "e") (:both "b"))))
+      (with-output-to-string (out)
+        (format out "st||md|~d~a,~a,~a,|rh||ah|Board ~d|sv|~a|"
+                dnum
+                (br-hand-to-lin (cdr (assoc :south initial-hands)))
+                (br-hand-to-lin (cdr (assoc :west initial-hands)))
+                (br-hand-to-lin (cdr (assoc :north initial-hands)))
+                (or board-no 1)
+                vch)
+        (dolist (entry calls)
+          (format out "mb|~a|" (br-lin-bid-str (cdr entry))))
+        (write-string "pg||" out)))))
+
+(defun br-split-char (str ch)
+  (let ((out nil) (start 0) (len (length str)))
+    (loop for i from 0 below len do
+          (when (char= (char str i) ch)
+            (push (subseq str start i) out)
+            (setf start (1+ i))))
+    (push (subseq str start len) out)
+    (nreverse out)))
+
+(defun br-validate-four-hands (hands)
+  "Verify HANDS maps all 4 seats to 13 valid cards with 52 unique cards total."
+  (when (and (= (length hands) 4)
+             (every (lambda (s) (= 13 (length (cdr (assoc s hands))))) *br-seats*))
+    (let ((all (loop for kv in hands append (cdr kv))))
+      (when (= 52 (length (remove-duplicates all :test #'equal)))
+        (mapcar (lambda (s) (cons s (br-sort-hand (cdr (assoc s hands))))) *br-seats*)))))
+
+(defun br-parse-pbn-hand (str)
+  (let ((parts (br-split-char (string-trim '(#\Space #\Tab #\Return #\Newline) str) #\.)))
+    (when (= (length parts) 4)
+      (let ((cards nil))
+        (loop for part in parts for suit in '(:spades :hearts :diamonds :clubs) do
+              (loop for ch across part do
+                    (let ((r (br-parse-pbn-rank ch)))
+                      (unless r (return-from br-parse-pbn-hand nil))
+                      (push (br-card suit r) cards))))
+        (when (= (length cards) 13) cards)))))
+
+(defun br-parse-lin-hand (str)
+  (let ((s (string-upcase (string-trim '(#\Space #\Tab #\Return #\Newline) str)))
+        (cur-suit nil)
+        (cards nil))
+    (when (zerop (length s)) (return-from br-parse-lin-hand nil))
+    (loop for ch across s do
+          (case ch
+            (#\S (setf cur-suit :spades))
+            (#\H (setf cur-suit :hearts))
+            (#\D (setf cur-suit :diamonds))
+            (#\C (setf cur-suit :clubs))
+            (t (let ((r (br-parse-pbn-rank ch)))
+                 (unless (and cur-suit r) (return-from br-parse-lin-hand nil))
+                 (push (br-card cur-suit r) cards)))))
+    (when (= (length cards) 13) cards)))
+
+(defun br-pbn-tag-value (text tag)
+  (let* ((needle (format nil "[~a \"" tag))
+         (p (search needle text :test #'char-equal)))
+    (when p
+      (let* ((start (+ p (length needle)))
+             (end (position #\" text :start start)))
+        (when end (subseq text start end))))))
+
+(defun br-import-deal-string (raw-text)
+  "Strictly parse and validate a .pbn or BBO .lin deal string.
+Returns plist (:hands ALIST :board-no INT :dealer SEAT :vul VUL) or nil if invalid."
+  (when (and (stringp raw-text) (<= 10 (length raw-text) 8000))
+    (let ((txt (string-trim '(#\Space #\Tab #\Return #\Newline) raw-text)))
+      ;; Case 1: BBO .lin md|...|
+      (let ((md-pos (search "md|" txt :test #'char-equal)))
+        (when md-pos
+          (let* ((start (+ md-pos 3))
+                 (end (position #\| txt :start start)))
+            (when (and end (> end (+ start 10)))
+              (let* ((body (subseq txt start end))
+                     (dch (char body 0))
+                     (dealer (case dch (#\1 :south) (#\2 :west) (#\3 :north) (#\4 :east)))
+                     (parts (br-split-char (subseq body 1) #\,)))
+                (when (and dealer (>= (length parts) 3))
+                  (let* ((hs (br-parse-lin-hand (first parts)))
+                         (hw (br-parse-lin-hand (second parts)))
+                         (hn (br-parse-lin-hand (third parts)))
+                         (he (if (and (>= (length parts) 4) (plusp (length (string-trim " " (fourth parts)))))
+                                 (br-parse-lin-hand (fourth parts))
+                                 (when (and hs hw hn)
+                                   (let ((used (append hs hw hn)))
+                                     (remove-if (lambda (c) (member c used :test #'equal)) (br-make-deck))))))
+                         (valid (when (and hs hw hn he)
+                                  (br-validate-four-hands
+                                   (list (cons :north hn) (cons :east he) (cons :south hs) (cons :west hw))))))
+                    (when valid
+                      (let* ((sv-pos (search "sv|" txt :test #'char-equal))
+                             (vch (when (and sv-pos (< (+ sv-pos 3) (length txt)))
+                                    (char-downcase (char txt (+ sv-pos 3)))))
+                             (vul (case vch (#\n :ns) (#\e :ew) (#\b :both) (t :none))))
+                        (return-from br-import-deal-string
+                          (list :hands valid :board-no 1 :dealer dealer :vul vul)))))))))))
+      ;; Case 2: PBN [Deal "X:..."] or bare X:...
+      (let* ((deal-val (or (br-pbn-tag-value txt "Deal") txt))
+             (colon (position #\: deal-val)))
+        (when (and colon (= colon 1))
+          (let* ((first-seat (br-parse-seat (subseq deal-val 0 1)))
+                 (rest-str (string-trim " " (subseq deal-val 2)))
+                 (tokens (remove-if (lambda (x) (zerop (length x))) (br-split-char rest-str #\Space))))
+            (when (and first-seat (= (length tokens) 4))
+              (let* ((s1 first-seat)
+                     (s2 (br-next-seat s1))
+                     (s3 (br-next-seat s2))
+                     (s4 (br-next-seat s3))
+                     (h1 (br-parse-pbn-hand (first tokens)))
+                     (h2 (br-parse-pbn-hand (second tokens)))
+                     (h3 (br-parse-pbn-hand (third tokens)))
+                     (h4 (br-parse-pbn-hand (fourth tokens)))
+                     (valid (when (and h1 h2 h3 h4)
+                              (br-validate-four-hands
+                               (list (cons s1 h1) (cons s2 h2) (cons s3 h3) (cons s4 h4))))))
+                (when valid
+                  (let* ((b-str (br-pbn-tag-value txt "Board"))
+                         (bno (or (and b-str (ignore-errors (parse-integer b-str :junk-allowed t))) 1))
+                         (d-str (br-pbn-tag-value txt "Dealer"))
+                         (dealer (or (and d-str (br-parse-seat d-str)) (br-board-dealer bno)))
+                         (v-str (br-pbn-tag-value txt "Vulnerable"))
+                         (vul (cond ((null v-str) (br-board-vul bno))
+                                    ((string-equal v-str "NS") :ns)
+                                    ((string-equal v-str "EW") :ew)
+                                    ((or (string-equal v-str "All") (string-equal v-str "Both")) :both)
+                                    (t :none))))
+                    (list :hands valid :board-no (max 1 bno) :dealer dealer :vul vul)))))))))))
