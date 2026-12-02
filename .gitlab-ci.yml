@@ -1,0 +1,155 @@
+# Copyright (C) 2026 Genworks International
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.  Distributed WITHOUT
+# ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
+
+# GitLab CI for genworks/biritch -- A DRAFT, SWITCHED OFF.
+#
+# The `workflow` rule below starts no pipeline at all, whatever is pushed.
+# Switching it on is deleting that rule, once the open points at the foot
+# of this file are settled.
+#
+# Two stages:
+#
+#   cold-load  Load the system on a COLD Gendl image (genworks/gendl:devo-ccl,
+#              the image the Prompt Lab's VMs are built from), with the Prompt
+#              Lab under it; any warning or error fails.  Fetch /biritch from
+#              the image's own server, build the deployable single file
+#              (build/handover.lisp), put it through the lab's admission
+#              checks (admit.lisp), and run the automated test suite
+#              (tests.lisp).  All of it is ci/cold-load.lisp.
+#   deploy     The single file, built again at this commit, sent with
+#              pl-deploy: main as `biritch` (a release), devo as
+#              `biritch-devo`, and a feature branch as `biritch-<branch>`
+#              on manual request.
+#
+# Runner: the amd64 DOCKER executor (tag "amd64-docker"); every job runs
+# inside its image as the image's own user.
+
+workflow:
+  rules:
+    - when: never          # THE DRAFT'S OFF SWITCH: delete this rule to run pipelines
+
+stages:
+  - cold-load
+  - deploy
+
+variables:
+  GIT_DEPTH: "1"
+  # The Prompt Lab lives in the demos repository, and depends on Monocle,
+  # a repository of its own.  Each is fetched as an archive (the image
+  # carries curl and tar, not git).
+  DEMOS_ARCHIVE: "https://github.com/genworks/demos/archive/refs/heads/devo.tar.gz"
+  MONOCLE_ARCHIVE: "https://gitlab.common-lisp.net/clo/monocle/-/archive/master/monocle-master.tar.gz"
+
+.fetch-lab: &fetch-lab
+  - rm -rf /tmp/biritch && cp -r "$CI_PROJECT_DIR" /tmp/biritch
+  - rm -rf /tmp/demos && mkdir /tmp/demos
+  - curl -fsSL "$DEMOS_ARCHIVE" | tar xz --strip-components=1 -C /tmp/demos
+  - rm -rf /tmp/monocle && mkdir /tmp/monocle
+  - curl -fsSL "$MONOCLE_ARCHIVE" | tar xz --strip-components=1 -C /tmp/monocle
+
+cold-load:
+  stage: cold-load
+  image: genworks/gendl:devo-ccl
+  tags:
+    - amd64-docker
+  script:
+    - *fetch-lab
+    - cd /opt/gendl
+    - BIRITCH_DIR=/tmp/biritch DEMOS_DIR=/tmp/demos MONOCLE_DIR=/tmp/monocle
+      ./gdl/program/gdl-ccl -n -b --load /tmp/biritch/ci/cold-load.lisp
+
+# Deploy: build the single file at this commit and send it with pl-deploy,
+# to the deployment of the branch's environment:
+#
+#   main       a release: deployed automatically as `biritch`,
+#              https://biritch.gen.works.  The tag's own pipeline deploys
+#              nothing, so a release deploys once.
+#   devo       every push: deployed automatically as `biritch-devo`,
+#              https://biritch-devo.gen.works.
+#   feature/*  only on request (a manual job), as `biritch-<branch>`, stopped
+#              after 7 days idle.  Each such deployment needs its own token.
+#
+# The credential: one command-line token per deployment (pltok_..., made on
+# the lab's sheet for that deployment under Monetize, "Make a command-line
+# token"; it deploys that deployment alone and the front keeps only its
+# hash).  In the project's CI settings, ONE variable name with one value per
+# environment: PL_DEPLOY_TOKEN, type FILE, masked, protected, environment
+# scope `biritch` for main's token and `biritch-devo` for devo's.  Protected
+# variables reach protected branches only: main is protected by default,
+# devo must be protected too.
+#
+# --open: no private session is live in CI, so pl-deploy opens one first,
+# which holds a hangar slot while it runs, until the front takes a release
+# straight from CI.  Biritch carries no external asset files (all playing
+# cards are inline SVG), so no --files flag is needed.
+.deploy: &deploy
+  stage: deploy
+  image: genworks/gendl:devo-ccl
+  tags:
+    - amd64-docker
+  needs: ["cold-load"]
+  variables:
+    # set in the project's CI settings, not here:
+    #   PL_FRONT          the private front's address               (variable)
+    #   PL_DEPLOY_TOKEN   the environment's command-line token      (FILE, masked,
+    #                     protected, scoped to the job's environment)
+    GIT_DEPTH: "1"
+  script:
+    - *fetch-lab
+    - cd /opt/gendl
+    - ./gdl/program/gdl-ccl -n -b --load /tmp/biritch/build/handover.lisp
+      --eval "(biritch-build:write-handover \"$CI_PROJECT_DIR/biritch.lisp\" :commit \"$CI_COMMIT_SHA\")"
+      --eval "(uiop:quit 0)"
+    - mkdir -p "$HOME/.config/prompt-lab"
+    - chmod 600 "$PL_DEPLOY_TOKEN"
+    - printf 'front = %s\ntoken-file = %s\nwait = 180\n' "$PL_FRONT" "$PL_DEPLOY_TOKEN" > "$HOME/.config/prompt-lab/cli.conf"
+    - bash /tmp/demos/prompt-lab/cli/pl-deploy "$CI_PROJECT_DIR/biritch.lisp" --name "$CI_ENVIRONMENT_NAME" --open
+  artifacts:
+    paths:
+      - biritch.lisp             # the file that was deployed, for the record
+    expire_in: 30 days
+
+deploy-main:
+  <<: *deploy
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  environment:
+    name: biritch
+    url: https://biritch.gen.works
+  resource_group: biritch        # two releases never race
+
+deploy-devo:
+  <<: *deploy
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "devo"'
+  environment:
+    name: biritch-devo
+    url: https://biritch-devo.gen.works
+  resource_group: biritch-devo
+
+deploy-feature:
+  <<: *deploy
+  rules:
+    - if: '$CI_COMMIT_BRANCH =~ /^feature\//'
+      when: manual
+  environment:
+    name: biritch-$CI_COMMIT_REF_SLUG
+    auto_stop_in: 7 days
+  resource_group: biritch-$CI_COMMIT_REF_SLUG
+
+# OPEN POINTS, before the off switch goes:
+#
+# 1. Create the `biritch` and `biritch-devo` deployments on the Prompt Lab
+#    front, then issue their PL_DEPLOY_TOKEN command-line tokens scoped to
+#    environments `biritch` and `biritch-devo` (and protect the `devo`
+#    branch so protected variables reach it).
+# 2. Set `PL_FRONT` in the project's CI variables and verify that the
+#    amd64-docker runner reaches the front and `pl-deploy --open` succeeds.
+# 3. A feature deployment: its token is made when one is asked for, and
+#    feature branches are not protected, so its token cannot be a protected
+#    variable unless feature/* is made a protected pattern.

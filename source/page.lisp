@@ -193,24 +193,29 @@
 
 /* Jumbo-Index Large Cards accessibility mode */
 .br-face-jumbo{display:none}
-.br-wrap.br-large-cards{max-width:1320px}
+.br-wrap.br-large-cards{max-width:1320px;padding-top:4px}
 .br-wrap.br-large-cards .br-face-std{display:none}
 .br-wrap.br-large-cards .br-face-jumbo{display:block}
-.br-wrap.br-large-cards .br-hand-fan{flex-wrap:wrap;row-gap:10px;padding:12px 6px 4px 48px}
-.br-wrap.br-large-cards .br-hand-south .br-card-btn{width:clamp(92px,8.2vw,114px);margin-left:-44px}
-.br-wrap.br-large-cards .br-hand-south .br-card-btn:first-child{margin-left:-44px}
-.br-wrap.br-large-cards .br-hand-north{padding-left:38px}
-.br-wrap.br-large-cards .br-hand-north .br-card-btn{width:clamp(76px,6.8vw,96px);margin-left:-34px}
-.br-wrap.br-large-cards .br-hand-north .br-card-btn:first-child{margin-left:-34px}
-.br-wrap.br-large-cards .br-trick-mat{width:min(420px,100%);min-height:275px}
-.br-wrap.br-large-cards .br-trick-card{width:clamp(78px,7.5vw,96px)}
-.br-wrap.br-large-cards .br-badge{font-size:14px;padding:5px 12px}
+.br-wrap.br-large-cards .br-felt{padding:8px 10px 10px}
+.br-wrap.br-large-cards .br-table-grid{gap:6px;grid-template-rows:auto auto auto}
+.br-wrap.br-large-cards .br-seat-n,.br-wrap.br-large-cards .br-seat-s{gap:4px;margin-top:0}
+.br-wrap.br-large-cards .br-hand-fan{flex-wrap:wrap;row-gap:8px;padding:6px 6px 2px 46px}
+.br-wrap.br-large-cards .br-hand-south .br-card-btn{width:clamp(92px,7.6vw,108px);margin-left:-42px}
+.br-wrap.br-large-cards .br-hand-south .br-card-btn:first-child{margin-left:-42px}
+.br-wrap.br-large-cards .br-hand-north{padding:4px 6px 2px 36px}
+.br-wrap.br-large-cards .br-hand-north .br-card-btn{width:clamp(72px,6.2vw,88px);margin-left:-32px}
+.br-wrap.br-large-cards .br-hand-north .br-card-btn:first-child{margin-left:-32px}
+.br-wrap.br-large-cards .br-trick-mat{width:min(390px,100%);min-height:210px;grid-template-rows:auto 34px auto;padding:6px}
+.br-wrap.br-large-cards .br-trick-slot-n{margin-bottom:-10px}
+.br-wrap.br-large-cards .br-trick-slot-s{margin-top:-10px}
+.br-wrap.br-large-cards .br-trick-card{width:clamp(72px,6.2vw,84px)}
+.br-wrap.br-large-cards .br-badge{font-size:14px;padding:4px 11px}
 .br-wrap.br-large-cards .br-badge-contract{font-size:15.5px}
-.br-wrap.br-large-cards .br-plaque{font-size:14.5px;padding:5px 12px}
+.br-wrap.br-large-cards .br-plaque{font-size:14px;padding:4px 11px}
 .br-wrap.br-large-cards .br-bid-area{width:min(520px,100%)}
-.br-wrap.br-large-cards .br-bid-btn{font-size:16px;min-height:44px}
-.br-wrap.br-large-cards .br-hint-box{font-size:15px;padding:10px 14px;width:min(520px,100%)}
-.br-wrap.br-large-cards .br-trick-banner{font-size:15px;padding:6px 14px}
+.br-wrap.br-large-cards .br-bid-btn{font-size:16px;min-height:42px}
+.br-wrap.br-large-cards .br-hint-box{font-size:15px;padding:8px 12px;width:min(520px,100%)}
+.br-wrap.br-large-cards .br-trick-banner{font-size:14.5px;padding:5px 12px}
 .br-wrap.br-large-cards .br-lt-item .br-card-svg{width:64px}
 
 /* Mobile responsiveness (zero horizontal overflow at 390px) */
