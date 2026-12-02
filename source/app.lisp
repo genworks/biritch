@@ -295,6 +295,7 @@
                             (getf (the hint) :code))))
        (with-lhtml-string ()
          (:div :class (format nil "br-hand-fan ~a~:[~; br-my-turn~]" css-class playable-seat?)
+               :role "group" :aria-label (br-esc (format nil "~a hand" (br-seat-label seat)))
            (if (null hand)
                (htm (:span :style "font-size:12px;color:#bbf7d0;opacity:.7" "No cards left"))
                (if visible?
@@ -306,8 +307,12 @@
                                        (ok? "br-card-btn br-legal")
                                        (playable-seat? "br-card-btn br-illegal")
                                        (t "br-card-btn br-static")))
-                            (aria (format nil "~a of ~a" (br-rank-label (br-card-rank card))
-                                          (string-capitalize (symbol-name (br-card-suit card))))))
+                            (aria (format nil "~a of ~a~a" (br-rank-label (br-card-rank card))
+                                          (string-capitalize (symbol-name (br-card-suit card)))
+                                          (cond (hinted? ", playable, suggested")
+                                                (ok? ", playable")
+                                                (playable-seat? ", unplayable")
+                                                (t "")))))
                        (if ok?
                            (htm
                             (:button :type "button" :class cls :data-card (br-esc code)
@@ -350,10 +355,11 @@
             (hcode (getf h :code)))
        (with-lhtml-string ()
          (:div :class (format nil "br-bid-area~:[~; br-my-turn~]" my-turn?)
+               :role "region" :aria-label "Bidding box"
            (str (br-render-auction-table dealer calls))
            (when h
              (htm
-              (:div :id "br-hint-box" :class "br-hint-box"
+              (:div :id "br-hint-box" :class "br-hint-box" :role "status" :aria-live "polite"
                 (:div :class "br-hint-head"
                   (:span "Hint: " (:span :class "br-hint-pick" (str (br-esc (getf h :label)))))
                   (:button :type "button" :class "br-btn br-btn-sm"
@@ -373,6 +379,7 @@
                                           :class (format nil "br-bid-btn ~a~:[~; br-hinted~]"
                                                          (br-suit-css-class st) (and hcode (string= code hcode)))
                                           :data-bid (br-esc code)
+                                          :aria-label (br-esc (format nil "Bid ~d ~a" lvl (br-suit-word st)))
                                           :onclick (the (gdl-ajax-call
                                                          :function-key :make-bid
                                                          :arguments (list code)
@@ -412,7 +419,7 @@
                                     "Redouble"))
                       (htm (:button :type "button" :class "br-bid-btn br-act-rdbl" :data-bid "XX" :disabled "disabled" "Redouble")))))
                (htm
-                (:div :class "br-wait-msg"
+                (:div :class "br-wait-msg" :role "status" :aria-live "polite"
                   (fmt "Waiting for ~a to bid..." (br-esc (br-seat-label turn))))))))))
    (render-trick-scrubber (done)
      (let* ((n (length done))
@@ -539,7 +546,7 @@
            (let ((h (and (eq (getf (the hint) :kind) :card) (the hint))))
              (when h
                (htm
-                (:div :id "br-hint-box" :class "br-hint-box"
+                (:div :id "br-hint-box" :class "br-hint-box" :role "status" :aria-live "polite"
                   (:div :class "br-hint-head"
                     (:span "Hint: " (:span :class "br-hint-pick" (str (br-esc (getf h :label)))))
                     (:button :type "button" :class "br-btn br-btn-sm"
@@ -653,7 +660,7 @@
          (:div :data-br-table (br-esc tname) :data-br-phase (br-esc (string-downcase (symbol-name ph)))
                :data-br-cue (br-esc cue)
            (when (plusp (length (the notice)))
-             (htm (:div :class "br-notice" (str (br-esc (the notice))))))
+             (htm (:div :class "br-notice" :role "status" :aria-live "polite" (str (br-esc (the notice))))))
            ;; Top Status Header Bar
            (:div :class "br-topbar"
              (:div :class "br-top-group"

@@ -53,6 +53,7 @@
 .br-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 16px;border-radius:9px;border:1px solid #d1d5db;background:#fff;color:#1f2937;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s,transform .1s}
 .br-btn:hover:not(:disabled){background:#f3f4f6;border-color:#9ca3af}
 .br-btn:disabled{opacity:.45;cursor:not-allowed}
+.br-btn:focus-visible,.br-bid-btn:focus-visible,.br-scrub-btn:focus-visible,.br-bid-cell:focus-visible{outline:2.5px solid #fbbf24;outline-offset:2px}
 .br-btn-primary{background:#166534;border-color:#14532d;color:#fff}
 .br-btn-primary:hover:not(:disabled){background:#15803d;border-color:#166534}
 .br-btn-lg{padding:12px 22px;font-size:16px;border-radius:11px;width:100%}
@@ -530,6 +531,40 @@
          (when (and root (eql (typeof -mutation-observer) "function"))
            (let ((obs (ps:new (-mutation-observer (lambda () (ensure-keys) (sync-ui))))))
              (ps:chain obs (observe root (ps:create "childList" t "subtree" t))))))
+       (ps:chain document
+                 (add-event-listener
+                  "keydown"
+                  (lambda (e)
+                    (when (or (ps:@ e ctrl-key) (ps:@ e meta-key) (ps:@ e alt-key))
+                      (return-from nil))
+                    (let* ((ae (ps:@ document active-element))
+                           (tag (and ae (ps:@ ae tag-name))))
+                      (when (or (eql tag "INPUT") (eql tag "TEXTAREA") (eql tag "SELECT")
+                                (and ae (ps:@ ae is-content-editable)))
+                        (return-from nil))
+                      (let ((k (ps:@ e key)))
+                        (cond
+                          ((or (eql k "ArrowRight") (eql k "ArrowLeft"))
+                           (let* ((cards (ps:chain -array (from (ps:chain document (query-selector-all ".br-card-btn.br-legal:not(:disabled)")))))
+                                  (bids (ps:chain -array (from (ps:chain document (query-selector-all ".br-bid-area .br-bid-btn:not(:disabled)")))))
+                                  (list (if (> (ps:@ cards length) 0) cards bids)))
+                             (when (> (ps:@ list length) 0)
+                               (ps:chain e (prevent-default))
+                               (let* ((cur (ps:chain list (index-of ae)))
+                                      (step (if (eql k "ArrowRight") 1 -1))
+                                      (next (if (< cur 0)
+                                                (if (eql k "ArrowRight") 0 (- (ps:@ list length) 1))
+                                                (rem (+ cur step (ps:@ list length)) (ps:@ list length)))))
+                                 (ps:chain (aref list next) (focus))))))
+                          ((or (eql k "h") (eql k "H"))
+                           (let ((btn (ps:chain document (get-element-by-id "br-hint-btn"))))
+                             (when (and btn (not (ps:@ btn disabled))) (ps:chain btn (click)))))
+                          ((or (eql k "u") (eql k "U"))
+                           (let ((btn (ps:chain document (get-element-by-id "br-undo-btn"))))
+                             (when (and btn (not (ps:@ btn disabled))) (ps:chain btn (click)))))
+                          ((or (eql k "l") (eql k "L"))
+                           (let ((btn (ps:chain document (get-element-by-id "br-last-trick-btn"))))
+                             (when (and btn (not (ps:@ btn disabled))) (ps:chain btn (click)))))))))))
        (sync-ui)
        ;; Single lightweight heartbeat interval
        (when (eql (typeof gdl-ajax) "function")
