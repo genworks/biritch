@@ -517,6 +517,10 @@
                       (htm (:div :class "br-score-row"
                              (:span (str (if (>= (getf res :game-bonus) 300) "Game bonus" "Part-score bonus")))
                              (:strong (fmt "+~d" (getf res :game-bonus))))))
+                    (when (plusp (or (getf res :rubber-bonus) 0))
+                      (htm (:div :class "br-score-row"
+                             (:span "Rubber bonus")
+                             (:strong (fmt "+~d" (getf res :rubber-bonus))))))
                     (when (plusp (or (getf res :slam-bonus) 0))
                       (htm (:div :class "br-score-row" (:span "Slam bonus") (:strong (fmt "+~d" (getf res :slam-bonus))))))
                     (when (plusp (or (getf res :insult-bonus) 0))
@@ -558,9 +562,18 @@
             (bottom-seat (or (the (my-seat)) :south))
             (left-seat (br-next-seat bottom-seat))
             (top-seat (br-partner bottom-seat))
-            (right-seat (br-next-seat top-seat)))
+            (right-seat (br-next-seat top-seat))
+            (cue (cond ((eq ph :scored) (format nil "trick:s~d" (the-object tbl board-no)))
+                       ((and (eq ph :playing) (null (the-object tbl current-trick)) (plusp (length done)))
+                        (format nil "trick:~d-~d" (the-object tbl board-no) (length done)))
+                       ((and (eq ph :playing) (the-object tbl current-trick))
+                        (format nil "card:~d-~d-~d" (the-object tbl board-no) (length done) (length (the-object tbl current-trick))))
+                       ((and (eq ph :bidding) (plusp (length (the-object tbl calls))))
+                        (format nil "bid:~d-~d" (the-object tbl board-no) (length (the-object tbl calls))))
+                       (t ""))))
        (with-lhtml-string ()
          (:div :data-br-table (br-esc tname) :data-br-phase (br-esc (string-downcase (symbol-name ph)))
+               :data-br-cue (br-esc cue)
            (when (plusp (length (the notice)))
              (htm (:div :class "br-notice" (str (br-esc (the notice))))))
            ;; Top Status Header Bar
@@ -619,6 +632,10 @@
                         :aria-pressed "false"
                         :onclick "window.brToggleLargeCards()"
                         "Large Cards")
+               (:button :type "button" :id "br-sound-btn" :class "br-btn br-btn-sm br-btn-dark"
+                        :aria-pressed "true"
+                        :onclick "window.brToggleSound()"
+                        "Sound: On")
                (when last-done
                  (htm
                   (:button :type "button" :id "br-last-trick-btn"
@@ -689,7 +706,15 @@
                    (:button :type "button" :class "br-btn br-btn-sm"
                             :onclick (the (gdl-ajax-call :function-key :new-match
                                                          :form-controls (list (the act-key-control))))
-                            "New match")))
+                            "New match")
+                   (:button :type "button" :id "br-scoring-btn" :class "br-btn br-btn-sm"
+                            :onclick (the (gdl-ajax-call :function-key :toggle-scoring-mode
+                                                         :form-controls (list (the act-key-control))))
+                            (str (if (eq (the-object tbl scoring-mode) :rubber)
+                                     "Scoring: Rubber"
+                                     "Scoring: Duplicate"))))
+                 (when (eq (the-object tbl scoring-mode) :rubber)
+                   (str (br-render-rubber-pad (the-object tbl rubber-state)))))
                ;; Seats & Human/Computer toggles
                (:div
                  (:h3 "Seats")
@@ -737,7 +762,24 @@
                                  (:td (str (br-esc (getf h :contract))))
                                  (:td (str (br-esc (getf h :result))))
                                  (:td (fmt "~d" (getf h :ns-delta)))
-                                 (:td (fmt "~d" (getf h :ew-delta)))))))))))))))))
+                                 (:td (fmt "~d" (getf h :ew-delta)))))))))))
+               ;; Table Chat
+               (:div
+                 (:h3 "Table Chat")
+                 (:div :id "br-chat-log" :class "br-chat-log"
+                   (let ((msgs (the-object tbl chat-messages)))
+                     (if (null msgs)
+                         (htm (:span :style "color:#9ca3af" "No messages yet. Say hello to the table!"))
+                         (dolist (m msgs)
+                           (htm (:div :class "br-chat-msg"
+                                  (:span :class "br-chat-who" (str (br-esc (getf m :sender))) ":")
+                                  (:span (str (br-esc (getf m :text))))))))))
+                 (:div :class "br-chat-form"
+                   (str (the chat-control form-control))
+                   (:button :type "button" :id "br-chat-send-btn" :class "br-btn br-btn-primary br-btn-sm"
+                            :onclick (the (gdl-ajax-call :function-key :send-chat
+                                                         :form-controls (list (the act-key-control) (the chat-control))))
+                            "Send")))))))))
    ;; ---------------- AJAX Action Handlers ----------------
    (arrive ()
      (when (the (key-ok?))
@@ -943,6 +985,21 @@
        (the-object (the shared) (respond-claim! (the visitor-id) nil))
        (the (sync!)))
      nil)
+   (toggle-scoring-mode ()
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+       (the (set-slot! :hint nil))
+       (the (set-slot! :show-last-trick nil))
+       (the (set-slot! :notice ""))
+       (the-object (the shared) (toggle-scoring-mode!))
+       (the (sync!)))
+     nil)
+   (send-chat ()
+     (when (and (the shared) (the (act-ok?)))
+       (let ((txt (or (the chat-control value) "")))
+         (the-object (the chat-control) (set-slot! :value ""))
+         (the-object (the shared) (post-chat! (the visitor-id) txt))
+         (the (sync!))))
+     nil)
    (undo-action ()
      (when (and (the shared) (the (act-ok?)) (the (my-seat)))
        (the (set-slot! :hint nil))
@@ -1021,6 +1078,7 @@
    (key-control :type 'text-form-control :default "" :domain :string :ajax-submit-on-change? t)
    (name-control :type 'text-form-control :default "" :domain :string :ajax-submit-on-change? t)
    (table-control :type 'text-form-control :default "" :domain :string :ajax-submit-on-change? t)
+   (chat-control :type 'text-form-control :default "" :domain :string)
    (guide-section :type 'base-html-div :inner-html (the guide-html))
    (table-section :type 'base-html-div :inner-html (the table-html))
    (games-section :type 'base-html-div :inner-html (the games-html))

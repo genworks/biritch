@@ -291,3 +291,146 @@ Returns plist (:sure-tricks N :remaining-tricks R :all-sure? BOOL)."
         (list :sure-tricks capped
               :remaining-tricks rem
               :all-sure? (= capped rem))))))
+
+;;; ---------------- Rubber Bridge Scoring Engine ----------------
+
+(defun br-new-rubber-state ()
+  (list :ns-games 0 :ew-games 0
+        :ns-below 0 :ew-below 0
+        :ns-above 0 :ew-above 0
+        :rubbers-completed 0
+        :rubber-log nil))
+
+(defun br-rubber-vul (state)
+  (let ((ns-v (plusp (or (getf state :ns-games) 0)))
+        (ew-v (plusp (or (getf state :ew-games) 0))))
+    (cond ((and ns-v ew-v) :both)
+          (ns-v :ns)
+          (ew-v :ew)
+          (t :none))))
+
+(defun br-rubber-totals (state)
+  (values (+ (or (getf state :ns-above) 0) (or (getf state :ns-below) 0))
+          (+ (or (getf state :ew-above) 0) (or (getf state :ew-below) 0))))
+
+(defun br-apply-rubber-hand (state declarer-side level strain doubled tricks-won)
+  "Apply one completed hand to Rubber Bridge STATE.
+Returns (values new-state result-plist) with exact Below/Above-the-Line tracking,
+automatic game vulnerability, part-score clearing on game, and 500/700 rubber bonuses."
+  (let* ((ns-g (or (getf state :ns-games) 0))
+         (ew-g (or (getf state :ew-games) 0))
+         (ns-b (or (getf state :ns-below) 0))
+         (ew-b (or (getf state :ew-below) 0))
+         (ns-a (or (getf state :ns-above) 0))
+         (ew-a (or (getf state :ew-above) 0))
+         (rc (or (getf state :rubbers-completed) 0))
+         (vul? (br-vulnerable-p (br-rubber-vul state) declarer-side))
+         (required (+ 6 level))
+         (diff (- tricks-won required))
+         (ns-delta 0)
+         (ew-delta 0)
+         (below-add 0)
+         (above-add 0)
+         (rubber-bonus 0)
+         (game-won? nil)
+         (rubber-won? nil)
+         (overtrick-score 0)
+         (slam-bonus 0)
+         (insult-bonus 0)
+         (penalty 0))
+    (if (>= diff 0)
+        (let* ((base (ecase strain
+                       ((:clubs :diamonds) (* 20 level))
+                       ((:hearts :spades) (* 30 level))
+                       (:nt (+ 10 (* 30 level)))))
+               (mult (ecase doubled ((nil) 1) (:double 2) (:redouble 4))))
+          (setf below-add (* base mult))
+          (setf slam-bonus (cond ((= level 6) (if vul? 750 500))
+                                 ((= level 7) (if vul? 1500 1000))
+                                 (t 0)))
+          (setf insult-bonus (ecase doubled ((nil) 0) (:double 50) (:redouble 100)))
+          (setf overtrick-score
+                (if (zerop diff)
+                    0
+                    (ecase doubled
+                      ((nil) (* diff (if (member strain '(:clubs :diamonds)) 20 30)))
+                      (:double (* diff (if vul? 200 100)))
+                      (:redouble (* diff (if vul? 400 200))))))
+          (setf above-add (+ overtrick-score slam-bonus insult-bonus))
+          (if (eq declarer-side :ns)
+              (progn
+                (incf ns-b below-add)
+                (incf ns-a above-add)
+                (when (>= ns-b 100)
+                  (setf game-won? t)
+                  (incf ns-g)
+                  (incf ns-a ns-b) (incf ew-a ew-b)
+                  (setf ns-b 0 ew-b 0)
+                  (when (>= ns-g 2)
+                    (setf rubber-won? t
+                          rubber-bonus (if (zerop ew-g) 700 500))
+                    (incf ns-a rubber-bonus)
+                    (incf rc)
+                    (setf ns-g 0 ew-g 0))))
+              (progn
+                (incf ew-b below-add)
+                (incf ew-a above-add)
+                (when (>= ew-b 100)
+                  (setf game-won? t)
+                  (incf ew-g)
+                  (incf ns-a ns-b) (incf ew-a ew-b)
+                  (setf ns-b 0 ew-b 0)
+                  (when (>= ew-g 2)
+                    (setf rubber-won? t
+                          rubber-bonus (if (zerop ns-g) 700 500))
+                    (incf ew-a rubber-bonus)
+                    (incf rc)
+                    (setf ns-g 0 ew-g 0)))))
+          (let ((tot (+ below-add above-add rubber-bonus)))
+            (if (eq declarer-side :ns) (setf ns-delta tot) (setf ew-delta tot))))
+        (let* ((down (- diff))
+               (dbl-pen (if vul?
+                            (+ 200 (* (max 0 (1- down)) 300))
+                            (cond ((= down 1) 100)
+                                  ((= down 2) 300)
+                                  ((= down 3) 500)
+                                  (t (+ 500 (* (- down 3) 300)))))))
+          (setf penalty (ecase doubled
+                          ((nil) (* down (if vul? 100 50)))
+                          (:double dbl-pen)
+                          (:redouble (* 2 dbl-pen))))
+          (if (eq declarer-side :ns)
+              (progn (incf ew-a penalty) (setf ew-delta penalty))
+              (progn (incf ns-a penalty) (setf ns-delta penalty)))))
+    (let* ((new-state (list :ns-games ns-g :ew-games ew-g
+                            :ns-below ns-b :ew-below ew-b
+                            :ns-above ns-a :ew-above ew-a
+                            :rubbers-completed rc
+                            :rubber-log (getf state :rubber-log)))
+           (dscore (if (>= diff 0) (+ below-add above-add rubber-bonus) (- penalty)))
+           (summary (cond (rubber-won?
+                           (format nil "Made ~d~:[~; +~d~] — Rubber! (+~d)" level (plusp diff) diff dscore))
+                          (game-won?
+                           (format nil "Made ~d~:[~; +~d~] — Game! (+~d)" level (plusp diff) diff dscore))
+                          ((>= diff 0)
+                           (if (zerop diff)
+                               (format nil "Made ~d (+~d)" level dscore)
+                               (format nil "Made ~d +~d (+~d)" level diff dscore)))
+                          (t (format nil "Down ~d (-~d)" (- diff) penalty)))))
+      (values new-state
+              (list :declarer-score dscore
+                    :made? (>= diff 0)
+                    :diff diff
+                    :trick-score below-add
+                    :game-bonus 0
+                    :rubber-bonus rubber-bonus
+                    :game-won? game-won?
+                    :rubber-won? rubber-won?
+                    :slam-bonus slam-bonus
+                    :insult-bonus insult-bonus
+                    :overtrick-score overtrick-score
+                    :penalty penalty
+                    :ns-delta ns-delta
+                    :ew-delta ew-delta
+                    :rubber? t
+                    :summary summary)))))

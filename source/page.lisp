@@ -201,6 +201,21 @@
 .br-guide-card p{margin:0 0 4px}
 .br-guide-card p:last-child{margin-bottom:0}
 
+/* Rubber Bridge We/They Score Pad & Table Chat */
+.br-rubber-pad{background:#faf8f2;border:1px solid #d6d0be;border-radius:9px;padding:8px 10px;margin:8px 0;font-size:12.5px}
+.br-rubber-grid{display:grid;grid-template-columns:1fr 1fr;text-align:center}
+.br-rubber-col{padding:2px 6px}
+.br-rubber-col:first-child{border-right:1.5px solid #9ca3af}
+.br-rubber-head{font-weight:800;color:#14532d;padding-bottom:3px;border-bottom:1px solid #e5e7eb}
+.br-rubber-above{padding:4px 0;color:#374151;min-height:22px}
+.br-rubber-line{border-top:2px solid #1f2937;padding:4px 0;font-weight:800;color:#111827}
+.br-chat-log{max-height:135px;overflow-y:auto;background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:6px 8px;margin-bottom:6px;font-size:12.5px;line-height:1.4;text-align:left}
+.br-chat-msg{margin-bottom:3px;word-break:break-word}
+.br-chat-msg:last-child{margin-bottom:0}
+.br-chat-who{font-weight:700;color:#14532d;margin-right:4px}
+.br-chat-form{display:flex;gap:6px;align-items:center}
+.br-chat-form input{flex:1;min-width:0;padding:6px 8px;border:1px solid #d1d5db;border-radius:7px;font-size:13px}
+
 /* Jumbo-Index Large Cards accessibility mode */
 .br-face-jumbo{display:none}
 .br-wrap.br-large-cards{max-width:1320px;padding-top:4px}
@@ -309,6 +324,62 @@
                        (+ "backend=" (encode-u-r-i-component (ps:chain q (get "backend"))) "&")
                        "")
                    "table=" tt)))))
+     (ps:var audio-ctx nil)
+     (ps:var last-cue nil)
+     (defun sound-on? ()
+       (not (eql (safe-get local-storage "biritch-sound") "0")))
+     (defun play-cue (kind)
+       (when (sound-on?)
+         (ps:try
+          (let ((ctor (or (ps:@ window -audio-context) (ps:@ window webkit-audio-context))))
+            (when ctor
+              (unless audio-ctx (setf audio-ctx (ps:new (ctor))))
+              (when (eql (ps:@ audio-ctx state) "suspended")
+                (ps:chain audio-ctx (resume)))
+              (let ((now (ps:@ audio-ctx current-time)))
+                (cond
+                  ((eql kind "card")
+                   (let* ((sr (ps:@ audio-ctx sample-rate))
+                          (len (ps:chain -math (floor (* sr 0.032))))
+                          (buf (ps:chain audio-ctx (create-buffer 1 len sr)))
+                          (data (ps:chain buf (get-channel-data 0))))
+                     (dotimes (i len)
+                       (setf (aref data i) (* (- (* (ps:chain -math (random)) 2) 1) (ps:chain -math (exp (/ (* -1 i) (/ len 3)))))))
+                     (let ((src (ps:chain audio-ctx (create-buffer-source)))
+                           (flt (ps:chain audio-ctx (create-biquad-filter)))
+                           (g (ps:chain audio-ctx (create-gain))))
+                       (setf (ps:@ src buffer) buf
+                             (ps:@ flt type) "bandpass"
+                             (ps:@ flt frequency value) 1100
+                             (ps:@ g gain value) 0.14)
+                       (ps:chain src (connect flt))
+                       (ps:chain flt (connect g))
+                       (ps:chain g (connect (ps:@ audio-ctx destination)))
+                       (ps:chain src (start now)))))
+                  ((eql kind "trick")
+                   (let ((osc (ps:chain audio-ctx (create-oscillator)))
+                         (g (ps:chain audio-ctx (create-gain))))
+                     (setf (ps:@ osc type) "sine")
+                     (ps:chain osc frequency (set-value-at-time 420 now))
+                     (ps:chain osc frequency (exponential-ramp-to-value-at-time 560 (+ now 0.11)))
+                     (ps:chain g gain (set-value-at-time 0.06 now))
+                     (ps:chain g gain (exponential-ramp-to-value-at-time 0.001 (+ now 0.14)))
+                     (ps:chain osc (connect g))
+                     (ps:chain g (connect (ps:@ audio-ctx destination)))
+                     (ps:chain osc (start now))
+                     (ps:chain osc (stop (+ now 0.15)))))
+                  (t
+                   (let ((osc (ps:chain audio-ctx (create-oscillator)))
+                         (g (ps:chain audio-ctx (create-gain))))
+                     (setf (ps:@ osc type) "triangle")
+                     (ps:chain osc frequency (set-value-at-time 520 now))
+                     (ps:chain g gain (set-value-at-time 0.045 now))
+                     (ps:chain g gain (exponential-ramp-to-value-at-time 0.001 (+ now 0.04)))
+                     (ps:chain osc (connect g))
+                     (ps:chain g (connect (ps:@ audio-ctx destination)))
+                     (ps:chain osc (start now))
+                     (ps:chain osc (stop (+ now 0.045)))))))))
+          (:catch (x) nil))))
      (defun sync-ui ()
        (let* ((active (ps:chain document (query-selector "[data-br-table]")))
               (hero (ps:chain document (get-element-by-id "br-hero")))
@@ -329,7 +400,10 @@
            (let ((fc (eql (safe-get local-storage "biritch-4color") "1"))
                  (lc (eql (safe-get local-storage "biritch-large-cards") "1"))
                  (btn4 (ps:chain document (get-element-by-id "br-4c-btn")))
-                 (btnl (ps:chain document (get-element-by-id "br-large-btn"))))
+                 (btnl (ps:chain document (get-element-by-id "br-large-btn")))
+                 (btns (ps:chain document (get-element-by-id "br-sound-btn")))
+                 (son (sound-on?))
+                 (cue (and active (ps:chain active (get-attribute "data-br-cue")))))
              (if fc
                  (ps:chain root class-list (add "br-four-color"))
                  (ps:chain root class-list (remove "br-four-color")))
@@ -345,7 +419,17 @@
                (if lc
                    (ps:chain btnl class-list (add "br-active"))
                    (ps:chain btnl class-list (remove "br-active")))
-               (ps:chain btnl (set-attribute "aria-pressed" (if lc "true" "false"))))))
+               (ps:chain btnl (set-attribute "aria-pressed" (if lc "true" "false"))))
+             (when btns
+               (if son
+                   (ps:chain btns class-list (add "br-active"))
+                   (ps:chain btns class-list (remove "br-active")))
+               (ps:chain btns (set-attribute "aria-pressed" (if son "true" "false")))
+               (setf (ps:@ btns text-content) (if son "Sound: On" "Sound: Off")))
+             (when (and cue (> (ps:@ cue length) 0))
+               (when (and (not (eql last-cue nil)) (not (eql cue last-cue)))
+                 (play-cue (aref (ps:chain cue (split ":")) 0)))
+               (setf last-cue cue))))
          (setf (ps:@ document title)
                (if (ps:chain document (query-selector ".br-my-turn"))
                    "Your turn - Biritch"
@@ -389,6 +473,12 @@
                        (ps:chain btn class-list (add "br-active"))
                        (ps:chain btn class-list (remove "br-active")))
                    (ps:chain btn (set-attribute "aria-pressed" (if now-on "true" "false"))))))))
+     (setf (ps:@ window br-toggle-sound)
+           (lambda ()
+             (let ((now-on (not (sound-on?))))
+               (safe-set local-storage "biritch-sound" (if now-on "1" "0"))
+               (sync-ui)
+               (when now-on (play-cue "bid")))))
      (setf (ps:@ window br-toggle-large-cards)
            (lambda ()
              (let* ((root (ps:chain document (get-element-by-id "br-root")))
@@ -575,3 +665,26 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
                                        (format nil "~{~a~^ ~}"
                                                (mapcar (lambda (c) (br-rank-label (br-card-rank c))) cards))
                                        "—"))))))))))))))))
+
+(defun br-render-rubber-pad (rubber-state)
+  "Compact We (N-S) / They (E-W) Rubber Bridge score pad."
+  (let ((ns-g (or (getf rubber-state :ns-games) 0))
+        (ew-g (or (getf rubber-state :ew-games) 0))
+        (ns-b (or (getf rubber-state :ns-below) 0))
+        (ew-b (or (getf rubber-state :ew-below) 0))
+        (ns-a (or (getf rubber-state :ns-above) 0))
+        (ew-a (or (getf rubber-state :ew-above) 0))
+        (rc (or (getf rubber-state :rubbers-completed) 0)))
+    (with-lhtml-string ()
+      (:div :id "br-rubber-pad" :class "br-rubber-pad"
+        (:div :style "font-size:11px;font-weight:700;text-transform:uppercase;color:#6b7280;text-align:center;margin-bottom:4px"
+              (fmt "Rubber Pad · ~d completed" rc))
+        (:div :class "br-rubber-grid"
+          (:div :class "br-rubber-col"
+            (:div :class "br-rubber-head" (fmt "N-S · Games ~d/2" ns-g))
+            (:div :class "br-rubber-above" (fmt "Above: ~d" ns-a))
+            (:div :class "br-rubber-line" (fmt "Below: ~d" ns-b)))
+          (:div :class "br-rubber-col"
+            (:div :class "br-rubber-head" (fmt "E-W · Games ~d/2" ew-g))
+            (:div :class "br-rubber-above" (fmt "Above: ~d" ew-a))
+            (:div :class "br-rubber-line" (fmt "Below: ~d" ew-b))))))))
