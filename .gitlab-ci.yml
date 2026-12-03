@@ -19,8 +19,8 @@
 #              run the tests (tests.lisp): any that fails, or none run, fails
 #              the job.  All of it is ci/cold-load.lisp.
 #   deploy     The single file, built again at this commit, sent with
-#              pl-deploy: main as `biritch` (a release), devo as
-#              `biritch-devo`, a feature branch as `biritch-<branch>` on
+#              pl-deploy: main as `bridge` (a release), devo as
+#              `bridge-devo`, a feature branch as `bridge-<branch>` on
 #              request.  It waits for cold-load and for nothing else.
 #
 # NOT A GATE HERE: the browser play-through (a headless Chromium playing a
@@ -79,21 +79,23 @@ cold-load:
 #
 #   main       a release: the merge to main that `git flow release finish`
 #              makes (it also tags the version; the tag is the record, the
-#              merge the trigger).  Deployed automatically as `biritch`,
-#              https://biritch.gen.works.  The browser play-through is run
+#              merge the trigger).  Deployed automatically as `bridge`,
+#              https://bridge.gen.works.  The browser play-through is run
 #              on a development host before that merge (see the head of
 #              this file).
-#   devo       every push.  Deployed automatically as `biritch-devo`,
-#              https://biritch-devo.gen.works.
-#   feature/*  only on request (a manual job), as `biritch-<branch>`,
+#   devo       every push.  Deployed automatically as `bridge-devo`,
+#              https://bridge-devo.gen.works.
+#   feature/*  only on request (a manual job), as `bridge-<branch>`,
 #              stopped after 7 days idle.  Each such deployment needs its
 #              own token.
 #
 # The credential: one command-line token per deployment (pltok_..., it
 # deploys that deployment alone and the front keeps only its hash).  In the
 # project's CI settings, ONE variable name with one value per environment:
-# PL_DEPLOY_TOKEN, type FILE, masked, protected, environment scope `biritch`
-# for main's token and `biritch-devo` for devo's.  Protected variables reach
+# PL_DEPLOY_TOKEN, type FILE, masked, protected, environment scope `bridge`
+# for main's token and `bridge-devo` for devo's.  (The deployments are named
+# for the game, the repository for the game's history: genworks/biritch
+# deploys as bridge.gen.works and bridge-devo.gen.works.)  Protected variables reach
 # protected branches only: main and devo are both protected.  The Prompt
 # Lab's launch script (prompt-lab/cli/pl-launch in the demos repository)
 # makes the tokens and sets these variables, and PL_FRONT beside them.  The
@@ -149,18 +151,18 @@ deploy-main:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   environment:
-    name: biritch
-    url: https://biritch.gen.works
-  resource_group: biritch        # two releases never race
+    name: bridge
+    url: https://bridge.gen.works
+  resource_group: bridge         # two releases never race
 
 deploy-devo:
   <<: *deploy
   rules:
     - if: '$CI_COMMIT_BRANCH == "devo"'
   environment:
-    name: biritch-devo
-    url: https://biritch-devo.gen.works
-  resource_group: biritch-devo
+    name: bridge-devo
+    url: https://bridge-devo.gen.works
+  resource_group: bridge-devo
 
 deploy-feature:
   <<: *deploy
@@ -168,9 +170,9 @@ deploy-feature:
     - if: '$CI_COMMIT_BRANCH =~ /^feature\//'
       when: manual
   environment:
-    name: biritch-$CI_COMMIT_REF_SLUG
+    name: bridge-$CI_COMMIT_REF_SLUG
     auto_stop_in: 7 days
-  resource_group: biritch-$CI_COMMIT_REF_SLUG
+  resource_group: bridge-$CI_COMMIT_REF_SLUG
 
 # SETTLED when this file was switched on:
 #
