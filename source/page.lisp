@@ -545,13 +545,12 @@
                  (add-event-listener
                   "keydown"
                   (lambda (e)
-                    (when (or (ps:@ e ctrl-key) (ps:@ e meta-key) (ps:@ e alt-key))
-                      (return-from nil))
+                    ;; Shortcuts are ignored with a modifier held or while typing in a field.
                     (let* ((ae (ps:@ document active-element))
                            (tag (and ae (ps:@ ae tag-name))))
-                      (when (or (eql tag "INPUT") (eql tag "TEXTAREA") (eql tag "SELECT")
-                                (and ae (ps:@ ae is-content-editable)))
-                        (return-from nil))
+                      (unless (or (ps:@ e ctrl-key) (ps:@ e meta-key) (ps:@ e alt-key)
+                                  (eql tag "INPUT") (eql tag "TEXTAREA") (eql tag "SELECT")
+                                  (and ae (ps:@ ae is-content-editable)))
                       (let ((k (ps:@ e key)))
                         (cond
                           ((or (eql k "ArrowRight") (eql k "ArrowLeft"))
@@ -574,7 +573,7 @@
                              (when (and btn (not (ps:@ btn disabled))) (ps:chain btn (click)))))
                           ((or (eql k "l") (eql k "L"))
                            (let ((btn (ps:chain document (get-element-by-id "br-last-trick-btn"))))
-                             (when (and btn (not (ps:@ btn disabled))) (ps:chain btn (click)))))))))))
+                             (when (and btn (not (ps:@ btn disabled))) (ps:chain btn (click))))))))))))
        (sync-ui)
        ;; Single lightweight heartbeat interval
        (when (eql (typeof gdl-ajax) "function")
