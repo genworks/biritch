@@ -1204,13 +1204,15 @@
 
 ;;; ---------------- Time-Bounded Double-Dummy Analyzer ----------------
 
-(defun br-dd-equivalent-prune (legal all-hands)
-  "Prune cards that are strictly equivalent given remaining cards in ALL-HANDS."
+(defun br-dd-equivalent-prune (legal all-hands &optional current-trick)
+  "Prune cards that are strictly equivalent given the cards still in ALL-HANDS and the
+cards already played to CURRENT-TRICK (a list of (seat . card)): a card on the table
+still separates two ranks, so A and 6 are not equivalent over a played 8."
   (let ((present (make-array 52 :initial-element nil)))
-    (dolist (kv all-hands)
-      (dolist (c (cdr kv))
-        (let ((idx (+ (* (position (br-card-suit c) *br-suits*) 13) (- (br-card-rank c) 2))))
-          (setf (aref present idx) t))))
+    (flet ((mark (c)
+             (setf (aref present (+ (* (position (br-card-suit c) *br-suits*) 13) (- (br-card-rank c) 2))) t)))
+      (dolist (kv all-hands) (mapc #'mark (cdr kv)))
+      (dolist (p current-trick) (mark (cdr p))))
     (let ((out nil))
       (dolist (s *br-suits* (nreverse out))
         (let* ((si (* (position s *br-suits*) 13))
@@ -1259,14 +1261,19 @@
               (setf leader w))))
     won))
 
-(defun br-dd-solve (hands declarer strain &key (budget-ms 90))
+(defun br-dd-solve (hands declarer strain &key (budget-ms 90) leader current-trick)
   "Strictly time-bounded alpha-beta Double-Dummy solver with equivalent-card pruning and
-transposition table. Returns plist (:tricks N :exact? BOOL :nodes K :elapsed-ms MS)."
+transposition table. Returns plist (:tricks N :exact? BOOL :nodes K :elapsed-ms MS):
+the tricks declarer's side takes from here with best play by all four hands.
+By default from the opening lead; LEADER is the seat to play next and CURRENT-TRICK
+the (seat . card) plays already on the table, to solve from a position in the play
+(HANDS then holds the cards not yet played)."
   (let* ((t0 (get-internal-real-time))
          (deadline (+ t0 (floor (* budget-ms internal-time-units-per-second) 1000)))
          (dec-side (br-side declarer))
-         (leader (br-next-seat declarer))
-         (n-tricks (length (cdr (assoc declarer hands))))
+         (leader (or leader (br-next-seat declarer)))
+         ;; the tricks still to be won, the one on the table included
+         (n-tricks (reduce #'max hands :key (lambda (kv) (length (cdr kv)))))
          (tt (make-hash-table :test 'equal))
          (nodes 0)
          (timed-out nil))
@@ -1293,8 +1300,10 @@ transposition table. Returns plist (:tricks N :exact? BOOL :nodes K :elapsed-ms 
                (when cached (return-from ab cached))))
            (let* ((hand (cdr (assoc seat rem)))
                   (legal (br-legal-cards hand plays))
-                  (moves (br-dd-order-moves (br-dd-equivalent-prune legal rem) plays strain))
+                  (moves (br-dd-order-moves (br-dd-equivalent-prune legal rem plays) plays strain))
                   (max-node? (eq (br-side seat) dec-side))
+                  (alpha0 alpha)
+                  (beta0 beta)
                   (best (if max-node? -1 99)))
              (dolist (card moves)
                (let* ((new-rem (mapcar (lambda (kv)
@@ -1318,11 +1327,14 @@ transposition table. Returns plist (:tricks N :exact? BOOL :nodes K :elapsed-ms 
                        (when (< val best) (setf best val))
                        (when (< best beta) (setf beta best))
                        (when (>= alpha beta) (return))))))
-             (when (and (null plays) (not timed-out) (< (hash-table-count tt) 20000))
+             ;; Only a value strictly inside the window this node was searched with is
+             ;; exact; outside it is a bound from a cut-off and must not be reused as a value.
+             (when (and (null plays) (not timed-out) (< alpha0 best beta0)
+                        (< (hash-table-count tt) 20000))
                (setf (gethash (state-key seat rem) tt) best))
              best)))
       (let* ((exact-val (catch 'br-dd-timeout
-                          (ab hands leader nil n-tricks 0 n-tricks)))
+                          (ab hands leader current-trick n-tricks 0 n-tricks)))
              (tricks (if (and (not timed-out) (integerp exact-val))
                          exact-val
                          (br-dd-rollout-full hands declarer strain)))

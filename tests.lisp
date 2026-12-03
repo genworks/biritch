@@ -578,6 +578,9 @@
          (progn
            (setf (symbol-value delay-sym) 0)
            (gdl:the-object tbl (start-imp-match! vkey))
+           ;; stop the robots' thread (it acts only for the generation it started in)
+           (gdl:the-object tbl (set-slot! :generation (1+ (gdl:the-object tbl generation))))
+           (sleep 0.2)
            (check "IMP match mode set" (eq :imp-4 (gdl:the-object tbl match-mode)))
            (gdl:the-object tbl (set-slot! :contract '(:level 3 :strain :nt :doubled nil :declarer :south :dummy :north)))
            (gdl:the-object tbl (set-slot! :phase :playing))
@@ -608,6 +611,86 @@
     (check "XSS payload rejected safely" (null (call-br "BR-IMPORT-DEAL-STRING" "<script>alert(1)</script>")))
     (check "Malformed/duplicate PBN rejected" (null (call-br "BR-IMPORT-DEAL-STRING" "[Deal \"N:AAA.BBB.CCC.DDD ...\"]")))))
 
+(defun brute-dd (rem seat plays tricks-left dec-side strain)
+  "Exhaustive minimax: tricks DEC-SIDE takes from here, every legal card tried."
+  (if (zerop tricks-left)
+      0
+      (let ((vals nil))
+        (dolist (card (call-br "BR-LEGAL-CARDS" (cdr (assoc seat rem)) plays))
+          (let ((new-rem (mapcar (lambda (kv) (if (eq (car kv) seat)
+                                                  (cons seat (remove card (cdr kv) :test #'equal :count 1))
+                                                  kv))
+                                 rem))
+                (new-plays (append plays (list (cons seat card)))))
+            (push (if (< (length new-plays) 4)
+                      (brute-dd new-rem (call-br "BR-NEXT-SEAT" seat) new-plays tricks-left dec-side strain)
+                      (let* ((w (call-br "BR-TRICK-WINNER" new-plays strain))
+                             (pt (if (eq (call-br "BR-SIDE" w) dec-side) 1 0)))
+                        (+ pt (brute-dd new-rem w nil (1- tricks-left) dec-side strain))))
+                  vals)))
+        (if (eq (call-br "BR-SIDE" seat) dec-side) (reduce #'max vals) (reduce #'min vals)))))
+
+(defun test-dd-solver-exact ()
+  ;; The ending that the old equivalence pruning got wrong: West declares diamonds,
+  ;; North leads; ducking with the 6 over the 8 must be searched.
+  (let* ((hands '((:north . ((:clubs . 11) (:clubs . 7) (:diamonds . 5)))
+                  (:east . ((:clubs . 12) (:diamonds . 8) (:hearts . 3)))
+                  (:south . ((:spades . 5) (:spades . 3) (:hearts . 13)))
+                  (:west . ((:diamonds . 14) (:diamonds . 6) (:hearts . 12)))))
+         (r (call-br "BR-DD-SOLVE" hands :west :diamonds :budget-ms 2000)))
+    (check "DD ending: exact and equal to brute force"
+           (and (getf r :exact?) (= (getf r :tricks) (brute-dd hands :north nil 3 :ew :diamonds)))))
+  ;; Random endings, from the lead and from part-way through a trick.
+  (let ((*random-state* (make-random-state t)) (bad 0) (n 0))
+    (dotimes (i 150)
+      (let* ((k (if (< i 140) 3 4))
+             (deal (call-br "BR-DEAL-HANDS"))
+             (hands (mapcar (lambda (kv) (cons (car kv) (subseq (cdr kv) 0 k))) deal))
+             (strain (nth (random 5) '(:spades :hearts :diamonds :clubs :nt)))
+             (dec (nth (random 4) '(:north :east :south :west)))
+             (leader (nth (random 4) '(:north :east :south :west)))
+             (plays nil))
+        ;; for a third of them, put one or two cards on the table first
+        (when (zerop (mod i 3))
+          (let ((seat leader))
+            (dotimes (j (1+ (random 2)))
+              (let ((c (first (call-br "BR-LEGAL-CARDS" (cdr (assoc seat hands)) plays))))
+                (setf hands (mapcar (lambda (kv) (if (eq (car kv) seat) (cons seat (remove c (cdr kv) :test #'equal)) kv)) hands))
+                (setf plays (append plays (list (cons seat c))))
+                (setf seat (call-br "BR-NEXT-SEAT" seat))))
+            (setf leader seat)))
+        (let ((r (call-br "BR-DD-SOLVE" hands dec strain :leader leader :current-trick plays :budget-ms 2000))
+              (want (brute-dd hands leader plays k (call-br "BR-SIDE" dec) strain)))
+          (incf n)
+          (unless (and (getf r :exact?) (= want (getf r :tricks))) (incf bad)))))
+    (check (format nil "DD solver equals brute force on ~d random endings" n) (zerop bad)))
+  ;; A blocked suit: the sure-trick count says 2, best defense holds declarer to 1,
+  ;; and the computer defenders refuse the claim of 2.
+  (let* ((delay-sym (sym "*BR-BOT-DELAY*"))
+         (old-delay (symbol-value delay-sym))
+         (tbl (gdl:make-object (sym "BR-TABLE") :name "dd-claim-unit-test"))
+         (vkey "ddclaimvisitor12"))
+    (unwind-protect
+         (progn
+           (setf (symbol-value delay-sym) 0)
+           ;; seated by hand, as setup-solo! would, but without starting the robots' thread
+           (dolist (s (gdl:list-elements (gdl:the-object tbl seats)))
+             (if (eq (gdl:the-object s seat) :south)
+                 (progn (gdl:the-object s (set-slot! :holder vkey)) (gdl:the-object s (set-slot! :computer? nil)))
+                 (progn (gdl:the-object s (set-slot! :holder "computer")) (gdl:the-object s (set-slot! :computer? t)))))
+           (gdl:the-object tbl (deal-raw! 1))
+           (gdl:the-object tbl (set-slot! :contract '(:level 1 :strain :nt :doubled nil :declarer :south :dummy :north)))
+           (gdl:the-object tbl (set-slot! :phase :playing))
+           (gdl:the-object tbl (set-slot! :turn :south))
+           (gdl:the-object tbl (set-slot! :completed-tricks (make-list 11 :initial-element '(:plays nil :winner :south))))
+           (gdl:the-object tbl (set-slot! :hands '((:south . ((:spades . 14) (:hearts . 2))) (:north . ((:spades . 13) (:spades . 12)))
+                                                   (:east . ((:hearts . 14) (:hearts . 13))) (:west . ((:hearts . 12) (:hearts . 11))))))
+           (check "blocked suit: sure count over-counts (2)"
+                  (= 2 (getf (call-br "BR-COUNT-SURE-TRICKS" (gdl:the-object tbl hands) :south :nt) :sure-tricks)))
+           (check "blocked suit: computer defenders refuse a claim of 2" (eq :refused (gdl:the-object tbl (claim! vkey 2))))
+           (check "blocked suit: a claim of 1 is accepted" (eq :ok (gdl:the-object tbl (claim! vkey 1)))))
+      (setf (symbol-value delay-sym) old-delay))))
+
 (defun run-all ()
   (ensure-biritch-loaded)
   (setf *pass-count* 0 *fail-count* 0 *failures* nil)
@@ -625,6 +708,7 @@
   (test-lookahead-speed-and-chat-xss)
   (test-replay-and-scrubber)
   (test-double-dummy-solver)
+  (test-dd-solver-exact)
   (test-conventions)
   (test-imp-match-and-pbn-lin)
   (list :passed *pass-count*

@@ -317,6 +317,19 @@
             (null (the pending-claim))
             (< (length (the completed-tricks)) 13)
             (eq my-seat (the (effective-controller (getf c :declarer)))))))
+   (computer-defenders-accept? (want)
+     ;; Declarer's side makes WANT of the tricks left against best defense: by a
+     ;; double-dummy solve from the position as it stands, or, when that does not
+     ;; finish in time, by the sure-trick count.
+     (let* ((c (the contract))
+            (dec (getf c :declarer))
+            (dd (ignore-errors
+                 (br-dd-solve (the hands) dec (getf c :strain)
+                              :leader (the turn) :current-trick (the current-trick)
+                              :budget-ms 150))))
+       (if (and dd (getf dd :exact?))
+           (>= (getf dd :tricks) want)
+           (>= (getf (br-count-sure-tricks (the hands) dec (getf c :strain)) :sure-tricks) want))))
    (defender-humans ()
      (let* ((c (the contract))
             (dec-side (and c (br-side (getf c :declarer)))))
@@ -340,9 +353,9 @@
                          (check (br-count-sure-tricks (the hands) dec (getf c :strain)))
                          (def-humans (the (defender-humans))))
                     (cond
-                      ;; Computer defenders accept only what is certain (top tricks, trumps
-                      ;; drawn); anything more is refused and play goes on.
-                      ((and (null def-humans) (< (getf check :sure-tricks) want))
+                      ;; Computer defenders accept only what they cannot stop with best
+                      ;; defense; anything more is refused and play goes on.
+                      ((and (null def-humans) (not (the (computer-defenders-accept? want))))
                        :refused)
                       ((null def-humans)
                         (let* ((add-ns (if (eq dec-side :ns) want (- remaining want)))
