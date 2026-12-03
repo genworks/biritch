@@ -111,6 +111,11 @@
      (count-if (lambda (s) (the-object s holder)) (list-elements (the seats))))
    (solo-mode-p ()
      (and (the all-seated?) (= 1 (the (human-count)))))
+   (between-hands-or-solo? ()
+     ;; With other people at the table, no one player may throw in, replace or
+     ;; reset the deal while it is being bid or played.
+     (or (the (solo-mode-p))
+         (member (the phase) '(:waiting :scored :passed-out))))
    (can-undo? ()
      (and (the (solo-mode-p)) (not (null (the undo-stack)))))
    (capture-undo-raw ()
@@ -127,7 +132,8 @@
            :ns-score (the ns-score)
            :ew-score (the ew-score)
            :rubber-state (copy-list (the rubber-state))
-           :hand-history (copy-list (the hand-history))))
+           :hand-history (copy-list (the hand-history))
+           :imp-results (copy-list (the imp-results))))
    (push-undo-raw! ()
      (when (the (solo-mode-p))
        (let ((stack (cons (the (capture-undo-raw)) (the undo-stack))))
@@ -333,17 +339,23 @@
                          (want (max 0 (min remaining (or claimed-tricks remaining))))
                          (check (br-count-sure-tricks (the hands) dec (getf c :strain)))
                          (def-humans (the (defender-humans))))
-                    (the (set-slot! :generation (1+ (the generation))))
-                    (if (null def-humans)
+                    (cond
+                      ;; Computer defenders accept only what is certain (top tricks, trumps
+                      ;; drawn); anything more is refused and play goes on.
+                      ((and (null def-humans) (< (getf check :sure-tricks) want))
+                       :refused)
+                      ((null def-humans)
                         (let* ((add-ns (if (eq dec-side :ns) want (- remaining want)))
                                (add-ew (if (eq dec-side :ew) want (- remaining want))))
+                          (the (set-slot! :generation (1+ (the generation))))
                           (the (push-undo-raw!))
                           (the (finish-hand-raw! (+ (the ns-tricks) add-ns)
                                                  (+ (the ew-tricks) add-ew)
                                                  :claimed? t))
                           (the (set-slot! :moved-at (get-universal-time)))
-                          :ok)
-                        (progn
+                          :ok))
+                      (t
+                          (the (set-slot! :generation (1+ (the generation))))
                           (the (set-slot! :pending-claim
                                           (list :by (the (seat-of visitor))
                                                 :tricks want
@@ -688,6 +700,7 @@
                      (when (getf snap :rubber-state)
                        (the (set-slot! :rubber-state (copy-list (getf snap :rubber-state)))))
                      (the (set-slot! :hand-history (copy-list (getf snap :hand-history))))
+                     (the (set-slot! :imp-results (copy-list (getf snap :imp-results))))
                      (the (set-slot! :moved-at (get-universal-time)))
                      :ok))))))
        (when (eq res :ok)

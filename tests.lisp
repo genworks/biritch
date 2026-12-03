@@ -370,6 +370,16 @@
            (gdl:the-object tbl (set-slot! :phase :playing))
            (gdl:the-object tbl (set-slot! :turn :south))
            (check "declarer may claim" (gdl:the-object tbl (may-claim? vkey)))
+           ;; Computer defenders refuse a claim of more than the sure tricks ...
+           (gdl:the-object tbl (set-slot! :hands '((:south . ((:spades . 12) (:hearts . 5))) (:north . ((:spades . 4) (:hearts . 3)))
+                                                   (:east . ((:spades . 14) (:hearts . 14))) (:west . ((:spades . 13) (:hearts . 13))))))
+           (check "solo over-claim refused by computer defenders" (eq :refused (gdl:the-object tbl (claim! vkey 2))))
+           (check "refused claim leaves the hand in play" (eq :playing (gdl:the-object tbl phase)))
+           ;; ... and accept one the declarer's side is sure of.
+           (gdl:the-object tbl (set-slot! :hands '((:south . ((:spades . 14) (:spades . 13) (:spades . 12) (:spades . 11) (:spades . 10) (:spades . 9) (:spades . 8) (:spades . 7) (:spades . 6) (:spades . 5) (:spades . 4) (:spades . 3) (:spades . 2)))
+                                                     (:north . ((:hearts . 14) (:hearts . 13) (:hearts . 12) (:hearts . 11) (:hearts . 10) (:hearts . 9) (:hearts . 8) (:hearts . 7) (:hearts . 6) (:hearts . 5) (:hearts . 4) (:hearts . 3) (:hearts . 2)))
+                                                     (:east . ((:diamonds . 14) (:diamonds . 13) (:diamonds . 12) (:diamonds . 11) (:diamonds . 10) (:diamonds . 9) (:diamonds . 8) (:diamonds . 7) (:diamonds . 6) (:diamonds . 5) (:diamonds . 4) (:diamonds . 3) (:diamonds . 2)))
+                                                     (:west . ((:clubs . 14) (:clubs . 13) (:clubs . 12) (:clubs . 11) (:clubs . 10) (:clubs . 9) (:clubs . 8) (:clubs . 7) (:clubs . 6) (:clubs . 5) (:clubs . 4) (:clubs . 3) (:clubs . 2))))))
            (check "solo claim succeeds" (eq :ok (gdl:the-object tbl (claim! vkey 10))))
            (check "phase becomes scored after claim" (eq :scored (gdl:the-object tbl phase)))
            (check "claimed tricks awarded (NS=10, EW=3)"
@@ -378,6 +388,7 @@
            (check "undo restores playing phase" (eq :playing (gdl:the-object tbl phase)))
            ;; Multiplayer claim proposal + defender Accept
            (gdl:the-object tbl (take-seat! "defenderhuman123" :west))
+           (check "with another person seated, no reset mid-hand" (not (gdl:the-object tbl (between-hands-or-solo?))))
            (check "multiplayer claim proposes" (eq :proposed (gdl:the-object tbl (claim! vkey 9))))
            (check "declarer cannot self-accept" (eq :defender-only (gdl:the-object tbl (respond-claim! vkey t))))
            (check "defender accepts claim" (eq :accepted (gdl:the-object tbl (respond-claim! "defenderhuman123" t))))
@@ -571,9 +582,15 @@
            (gdl:the-object tbl (set-slot! :contract '(:level 3 :strain :nt :doubled nil :declarer :south :dummy :north)))
            (gdl:the-object tbl (set-slot! :phase :playing))
            (gdl:the-object tbl (set-slot! :turn :south))
+           (gdl:the-object tbl (set-slot! :hands '((:south . ((:spades . 14) (:spades . 13) (:spades . 12) (:spades . 11) (:spades . 10) (:spades . 9) (:spades . 8) (:spades . 7) (:spades . 6) (:spades . 5) (:spades . 4) (:spades . 3) (:spades . 2)))
+                                                     (:north . ((:hearts . 14) (:hearts . 13) (:hearts . 12) (:hearts . 11) (:hearts . 10) (:hearts . 9) (:hearts . 8) (:hearts . 7) (:hearts . 6) (:hearts . 5) (:hearts . 4) (:hearts . 3) (:hearts . 2)))
+                                                     (:east . ((:diamonds . 14) (:diamonds . 13) (:diamonds . 12) (:diamonds . 11) (:diamonds . 10) (:diamonds . 9) (:diamonds . 8) (:diamonds . 7) (:diamonds . 6) (:diamonds . 5) (:diamonds . 4) (:diamonds . 3) (:diamonds . 2)))
+                                                     (:west . ((:clubs . 14) (:clubs . 13) (:clubs . 12) (:clubs . 11) (:clubs . 10) (:clubs . 9) (:clubs . 8) (:clubs . 7) (:clubs . 6) (:clubs . 5) (:clubs . 4) (:clubs . 3) (:clubs . 2))))))
            (gdl:the-object tbl (claim! vkey 10))
            (check "IMP comparison recorded for board 1" (= 1 (length (gdl:the-object tbl imp-results))))
-           (check "IMP entry has integer :imps" (integerp (getf (first (gdl:the-object tbl imp-results)) :imps))))
+           (check "IMP entry has integer :imps" (integerp (getf (first (gdl:the-object tbl imp-results)) :imps)))
+           (gdl:the-object tbl (undo! vkey))
+           (check "undo takes the board's IMP result back with it" (null (gdl:the-object tbl imp-results))))
       (setf (symbol-value delay-sym) old-delay)))
   ;; PBN & BBO LIN export/import round-trip + XSS/garbage rejection
   (let* ((hands (call-br "BR-DEAL-HANDS"))

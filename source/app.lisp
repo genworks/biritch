@@ -852,7 +852,14 @@
                  (:details :id "br-pbn-panel" :style "margin-top:10px;text-align:left"
                    (:summary :style "cursor:pointer;font-size:12.5px;font-weight:700;color:#374151" "Export / Import Deal (.pbn / .lin)")
                    (:div :style "margin-top:6px;display:flex;flex-direction:column;gap:6px"
-                     (when (the-object tbl initial-hands)
+                     ;; The export names all four hands, so it is written into the page
+                     ;; only once the hand is over; before that it would show every seat
+                     ;; the other players' cards.
+                     (unless (member (the-object tbl phase) '(:scored :passed-out))
+                       (htm (:div :class "br-note" :style "font-size:11.5px"
+                                  "The deal can be exported once the hand is over.")))
+                     (when (and (the-object tbl initial-hands)
+                                (member (the-object tbl phase) '(:scored :passed-out)))
                        (let ((pbn (br-export-pbn (the-object tbl initial-hands) (the-object tbl board-no)
                                                  (the-object tbl dealer) (the-object tbl vul)
                                                  (the-object tbl calls) c
@@ -994,7 +1001,7 @@
              (the (sync!))))))
      nil)
    (import-deal ()
-     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)) (not (the (hold-for-hand?))))
        (let* ((raw (or (the import-control value) ""))
               (parsed (br-import-deal-string raw)))
          (the-object (the import-control) (set-slot! :value ""))
@@ -1103,7 +1110,7 @@
            (the (sync!)))))
      nil)
    (replay-hand ()
-     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)) (not (the (hold-for-hand?))))
        (the (set-slot! :hint nil))
        (the (set-slot! :show-last-trick nil))
        (the (set-slot! :review-trick nil))
@@ -1135,7 +1142,7 @@
                     (the (set-slot! :review-trick (1+ cur))))))))
      nil)
    (next-deal ()
-     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)) (not (the (hold-for-hand?))))
        (the (set-slot! :show-last-trick nil))
        (the (set-slot! :review-trick nil))
        (the (set-slot! :notice ""))
@@ -1143,7 +1150,7 @@
        (the (sync!)))
      nil)
    (new-match ()
-     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)) (not (the (hold-for-hand?))))
        (the (set-slot! :show-last-trick nil))
        (the (set-slot! :notice ""))
        (the-object (the shared) (new-match!))
@@ -1171,7 +1178,7 @@
      (the (set-slot! :show-conv (not (the show-conv))))
      nil)
    (toggle-convention (code)
-     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)) (not (the (hold-for-hand?))))
        (let ((kw (cond ((string= code "weak-twos") :weak-twos)
                        ((string= code "takeout-neg-doubles") :takeout-neg-doubles)
                        ((string= code "rkcb-1430") :rkcb-1430)
@@ -1181,6 +1188,11 @@
            (the-object (the shared) (toggle-convention! kw))
            (the (sync!)))))
      nil)
+   (hold-for-hand? ()
+     ;; True, with a notice, when other people are at the table and the hand is in progress.
+     (unless (the-object (the shared) (between-hands-or-solo?))
+       (the (set-slot! :notice "With other players at the table, that waits until the hand is over."))
+       t))
    (clear-hint ()
      (the (set-slot! :hint nil))
      nil)
@@ -1217,6 +1229,13 @@
          (the (set-slot! :notice (case r
                                    (:ok "")
                                    (:proposed "Claim proposed to opponents.")
+                                   (:refused
+                                    (let* ((tbl (the shared))
+                                           (c (the-object tbl contract))
+                                           (chk (br-count-sure-tricks (the-object tbl hands)
+                                                                      (getf c :declarer) (getf c :strain))))
+                                      (format nil "The defenders decline: you have ~d sure trick~:p of the ~d left. Play on."
+                                              (getf chk :sure-tricks) (getf chk :remaining-tricks))))
                                    (t "Cannot claim right now.")))))
        (the (sync!)))
      nil)
@@ -1231,7 +1250,7 @@
        (the (sync!)))
      nil)
    (toggle-scoring-mode ()
-     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)) (not (the (hold-for-hand?))))
        (the (set-slot! :hint nil))
        (the (set-slot! :show-last-trick nil))
        (the (set-slot! :notice ""))
