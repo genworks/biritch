@@ -120,6 +120,12 @@ cold-load:
 #
 # Files: biritch has none (the cards are drawn inline), so no --files is
 # sent, and the first deploy of a name creates its deployment from here.
+#
+# Title and blurb: every deploy sends them, so the deployment's name on the
+# gallery is set here and nowhere by hand.  "Bridge" for the release,
+# "Bridge (devo)" for devo, "Bridge (<branch>)" for a feature deployment;
+# the blurb is the same line for all.  A deploy with a title retitles an
+# existing deployment, so changing either is a commit here.
 .deploy: &deploy
   stage: deploy
   image: genworks/gendl:devo-ccl
@@ -133,6 +139,7 @@ cold-load:
     #                     protected, scoped to the job's environment)
     GIT_DEPTH: "1"
     PL_DEPLOY_CONF: /tmp/pl/cli.conf
+    PL_BLURB: "Contract bridge in your browser, against the computer or with friends at a shared table, built in Common Lisp on Gendl."
   script:
     - *fetch-lab
     - cd /opt/gendl
@@ -149,7 +156,13 @@ cold-load:
     - install -m 600 "$PL_DEPLOY_TOKEN" /tmp/pl/deploy.token
     - >-
       printf 'front = %s\ntoken-file = /tmp/pl/deploy.token\nwait = 180\n' "$PL_FRONT" > /tmp/pl/cli.conf
-    - bash /tmp/demos/prompt-lab/cli/pl-deploy /tmp/biritch.lisp --name "$CI_ENVIRONMENT_NAME" --open
+    # the title: Bridge for the release, the environment's suffix in parentheses for the rest
+    - >-
+      PL_TITLE=Bridge;
+      [ "$CI_ENVIRONMENT_NAME" = bridge ] || PL_TITLE="Bridge (${CI_ENVIRONMENT_NAME#bridge-})"
+    - >-
+      bash /tmp/demos/prompt-lab/cli/pl-deploy /tmp/biritch.lisp --name "$CI_ENVIRONMENT_NAME" --open
+      --title "$PL_TITLE" --blurb "$PL_BLURB"
   artifacts:
     paths:
       - biritch.lisp             # the file that was deployed, for the record
