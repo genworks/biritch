@@ -106,8 +106,9 @@
          (load (merge-pathnames "tests.lisp" *biritch-dir*))
          (let ((r (uiop:symbol-call :biritch-tests :run-all)))
            (format t "~&      ~s~%" r)
-           (unless (getf r :ok)
-             (error "tests failed: ~s" r))
+           ;; none run is a failure too, not a pass
+           (unless (and (getf r :ok) (integerp (getf r :passed)) (plusp (getf r :passed)))
+             (error "tests failed, or none ran: ~s" r))
            t)))
 
 (format t "~&~:[Every step passed.~;~:*~d step~:p failed.~]~%" (and *failures* (length *failures*)))
