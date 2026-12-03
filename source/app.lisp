@@ -1229,13 +1229,7 @@
          (the (set-slot! :notice (case r
                                    (:ok "")
                                    (:proposed "Claim proposed to opponents.")
-                                   (:refused
-                                    (let* ((tbl (the shared))
-                                           (c (the-object tbl contract))
-                                           (chk (br-count-sure-tricks (the-object tbl hands)
-                                                                      (getf c :declarer) (getf c :strain))))
-                                      (format nil "The defenders decline: you have ~d sure trick~:p of the ~d left. Play on."
-                                              (getf chk :sure-tricks) (getf chk :remaining-tricks))))
+                                   (:refused "The defenders decline your claim: they can still take more of the tricks left. Play on.")
                                    (t "Cannot claim right now.")))))
        (the (sync!)))
      nil)
