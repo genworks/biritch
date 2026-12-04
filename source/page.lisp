@@ -12,6 +12,10 @@
 
 (in-package :biritch)
 
+(defparameter *br-favicon-data-uri*
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312472b'/%3E%3Crect x='3' y='3' width='58' height='58' rx='11' fill='none' stroke='%23217346' stroke-width='2'/%3E%3Cg transform='rotate(-12 24 34)'%3E%3Crect x='9' y='10' width='32' height='44' rx='5' fill='%23f3ece0' stroke='%232b190d' stroke-width='2'/%3E%3Cpath fill='%23c81e1e' transform='translate(17.5 23) scale(0.75)' d='M0 9C-2.5 5.5-8.8 2-8.8-2.8C-8.8-6.2-6-8.6-3.2-8.6C-1.4-8.6-0.2-7.3 0-5.8C0.2-7.3 1.4-8.6 3.2-8.6C6-8.6 8.8-6.2 8.8-2.8C8.8 2 2.5 5.5 0 9Z'/%3E%3C/g%3E%3Cg transform='rotate(7 39 34)'%3E%3Crect x='23' y='10' width='32' height='44' rx='5' fill='%23fbf8f1' stroke='%232b190d' stroke-width='2'/%3E%3Cpath fill='%2318181b' transform='translate(39 32) scale(1.35)' d='M0-9C-3-4-8.5-1-8.5 3C-8.5 6-6 7.5-3.5 7.5C-1.8 7.5-0.8 6.5-0.5 5.5C-0.7 7.5-2 8.8-3.8 9.3L3.8 9.3C2 8.8 0.7 7.5 0.5 5.5C0.8 6.5 1.8 7.5 3.5 7.5C6 7.5 8.5 6 8.5 3C8.5-1 3-4 0-9Z'/%3E%3C/g%3E%3C/svg%3E"
+  "Inline SVG favicon data URI for Biritch.")
+
 ;;; ---------------- CSS Stylesheet ----------------
 
 (defparameter *br-css*

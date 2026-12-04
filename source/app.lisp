@@ -17,6 +17,8 @@
 (define-object app (datastar-mixin prompt-lab:web-app)
   :input-slots
   ((title "Biritch — Contract Bridge")
+   (favicon-type "image/svg+xml")
+   (favicon-path *br-favicon-data-uri*)
    (objects nil))
   :computed-slots
   ((use-x-ite? nil)
