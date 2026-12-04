@@ -296,6 +296,74 @@
   .br-wrap.br-large-cards .br-hint-box{font-size:13.5px;padding:8px 10px}
   .br-wrap.br-large-cards .br-trick-banner{font-size:13px;padding:5px 10px}
 }
+
+/* Landing featured Learn Bridge card */
+.br-cards-grid-3{grid-template-columns:repeat(auto-fit,minmax(255px,1fr));max-width:980px;margin:0 auto 16px}
+.br-panel-card-featured{border:2px solid #166534;background:linear-gradient(180deg,#f0fdf4 0%,#ffffff 38%)}
+.br-ac-pill{display:inline-block;padding:2px 9px;border-radius:999px;background:#dcfce7;color:#14532d;font-size:11.5px;font-weight:700;margin-bottom:6px}
+
+/* Beginner Coach strip & bidding preview */
+.br-coach-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;background:linear-gradient(90deg,#143d27 0%,#194c31 100%);color:#fef3c7;border-left:6px solid #4a2c1a;border-right:6px solid #4a2c1a;padding:7px 14px;font-size:12.5px;border-bottom:1px solid rgba(251,191,36,.28)}
+.br-coach-pills{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.br-coach-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.13);color:#f8fafc;font-weight:600}
+.br-coach-badge strong{color:#fde68a}
+.br-bid-coach-preview{font-size:12px;color:#14532d;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:7px;padding:5px 8px;margin-top:8px;text-align:left;min-height:28px}
+
+/* MiniBridge Contract Picker */
+.br-mb-box{width:min(490px,100%);background:rgba(255,253,248,.98);color:#1f2937;border-radius:14px;padding:14px;box-shadow:0 10px 28px rgba(0,0,0,.36);border:2px solid #d4a017;text-align:center}
+.br-mb-box h3{margin:0 0 6px;font-family:Georgia,serif;font-size:19px;color:#14532d}
+.br-mb-hcp-row{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-bottom:10px}
+.br-mb-hcp-pill{padding:3px 9px;border-radius:999px;background:#f3f4f6;border:1px solid #d1d5db;font-size:12px;font-weight:700;color:#1f2937}
+.br-mb-hcp-pill.br-mb-strong{background:#dcfce7;border-color:#16a34a;color:#14532d}
+.br-mb-strains{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:8px 0}
+.br-mb-strain-btn{appearance:none;border:1.5px solid #d1d5db;background:#fff;border-radius:8px;padding:7px 4px;font-size:12.5px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.br-mb-strain-btn:hover{border-color:#166534;background:#f0fdf4}
+.br-mb-strain-btn.br-mb-sel{border-color:#166534;background:#dcfce7;box-shadow:0 0 0 2px rgba(22,101,52,.25)}
+.br-mb-fit-tag{font-size:10px;padding:1px 5px;border-radius:999px;background:#166534;color:#fff;font-weight:800}
+.br-mb-levels{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.br-mb-lvl-btn{appearance:none;border:1.5px solid #d1d5db;background:#fff;color:#1f2937;border-radius:9px;padding:8px 6px;font-size:12.5px;font-weight:700;cursor:pointer}
+.br-mb-lvl-btn:hover{border-color:#166534;background:#f0fdf4}
+.br-mb-lvl-btn.br-mb-rec{background:#166534;border-color:#14532d;color:#fff}
+.br-mb-lvl-btn.br-mb-rec:hover{background:#15803d}
+
+/* Biritch Academy */
+.br-ac-shell{max-width:1080px;margin:6px auto 20px}
+.br-ac-progress-wrap{background:rgba(255,255,255,.12);border-radius:999px;height:10px;width:150px;overflow:hidden;border:1px solid rgba(255,255,255,.22)}
+.br-ac-progress-fill{height:100%;background:#fbbf24;transition:width .25s ease}
+.br-ac-body{background:#fffdf8;border:1px solid #d6d3c9;border-top:none;border-radius:0 0 16px 16px;padding:16px;box-shadow:0 10px 26px rgba(0,0,0,.12)}
+.br-ac-chapters{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.br-ac-chap-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px;box-shadow:0 2px 6px rgba(0,0,0,.04)}
+.br-ac-chap-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.br-ac-chap-title{font-family:Georgia,serif;font-size:16.5px;font-weight:700;color:#111827;margin:0}
+.br-ac-lesson-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.br-ac-lesson-btn{appearance:none;width:100%;text-align:left;border:1px solid #e5e7eb;background:#f9fafb;border-radius:9px;padding:8px 10px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px;font-weight:600;color:#1f2937;transition:background .12s,border-color .12s}
+.br-ac-lesson-btn:hover{background:#f0fdf4;border-color:#16a34a}
+.br-ac-done-badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#e5e7eb;color:#4b5563;white-space:nowrap}
+.br-ac-done-badge.br-is-done{background:#dcfce7;color:#166534}
+.br-ac-goal-box{background:#fff;border:1.5px solid #d4a017;border-radius:12px;padding:12px 14px;margin-bottom:12px;text-align:left}
+.br-ac-terms{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.br-ac-term-pill{appearance:none;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;cursor:pointer}
+.br-ac-term-pill:hover{background:#dcfce7}
+.br-ac-term-pop{margin-top:8px;padding:8px 11px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;color:#1e293b;line-height:1.45}
+.br-ac-feedback{border-radius:10px;padding:9px 12px;margin:8px auto;font-size:13.5px;font-weight:600;line-height:1.45;text-align:left;width:min(540px,100%)}
+.br-ac-feedback-good{background:#dcfce7;color:#14532d;border:1.5px solid #22c55e}
+.br-ac-feedback-warn{background:#fef3c7;color:#78350f;border:1.5px solid #f59e0b}
+.br-ac-complete{background:linear-gradient(135deg,#fefce8 0%,#ecfdf5 100%);color:#14532d;border:2px solid #d4a017;border-radius:12px;padding:12px 14px;margin:10px auto 4px;width:min(540px,100%);text-align:left;box-shadow:0 6px 18px rgba(0,0,0,.22)}
+.br-ac-choice-box{width:min(520px,100%);background:rgba(255,253,248,.97);color:#1f2937;border-radius:14px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.3);border:1px solid #d6d3c9;text-align:center}
+.br-ac-choice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+.br-ac-choice-btn{appearance:none;border:1.5px solid #d1d5db;background:#fff;border-radius:9px;padding:10px 8px;font-size:14px;font-weight:700;cursor:pointer;min-height:42px;transition:background .12s,border-color .12s,transform .08s}
+.br-ac-choice-btn:hover{background:#fef3c7;border-color:#d97706;transform:translateY(-1px)}
+.br-ac-choice-btn.br-hinted{outline:2.5px solid #f59e0b;outline-offset:1px;box-shadow:0 0 0 4px rgba(251,191,36,.38)}
+.br-ac-choice-btn.br-tried{background:#fef3c7;border-color:#f59e0b}
+.br-ac-search{width:100%;max-width:440px;padding:9px 12px;border:1.5px solid #d1d5db;border-radius:9px;font-size:14px;color:#111827}
+.br-ac-glossary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:12px;text-align:left}
+.br-ac-glossary-item{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:11px 13px;box-shadow:0 1px 4px rgba(0,0,0,.03)}
+@media (max-width: 680px) {
+  .br-mb-strains{grid-template-columns:repeat(3,1fr)}
+  .br-mb-levels{grid-template-columns:1fr}
+  .br-ac-body{padding:10px}
+  .br-ac-chapters{grid-template-columns:1fr}
+}
 ")
 
 ;;; ---------------- Parenscript Client Script ----------------
@@ -397,13 +465,81 @@
                      (ps:chain osc (start now))
                      (ps:chain osc (stop (+ now 0.045)))))))))
           (:catch (x) nil))))
+     (defun read-ac-done ()
+       (let ((raw (safe-get local-storage "biritch-academy-v1")))
+         (if (and raw (> (ps:@ raw length) 0))
+             (ps:try
+              (let ((arr (ps:chain -j-s-o-n (parse raw))))
+                (if (ps:chain -array (is-array arr)) arr (ps:array)))
+              (:catch (x) (ps:array)))
+             (ps:array))))
+     (defun write-ac-done (arr)
+       (safe-set local-storage "biritch-academy-v1" (ps:chain -j-s-o-n (stringify arr))))
+     (defun sync-academy-progress ()
+       (let* ((arr (read-ac-done))
+              (ac-el (ps:chain document (query-selector "[data-br-academy-completed]")))
+              (srv (and ac-el (ps:chain ac-el (get-attribute "data-br-academy-completed"))))
+              (changed nil))
+         (when (and srv (> (ps:@ srv length) 0))
+           (ps:chain (ps:chain srv (split ","))
+                     (for-each (lambda (id)
+                                 (when (and id (> (ps:@ id length) 0) (< (ps:chain arr (index-of id)) 0))
+                                   (ps:chain arr (push id))
+                                   (setf changed t))))))
+         (when changed (write-ac-done arr))
+         (let ((sync-inp (ps:chain document (get-element-by-id (ps:@ ids acsync)))))
+           (when sync-inp
+             (setf (ps:@ sync-inp value) (ps:chain arr (join ",")))))
+         (let* ((done-count (ps:@ arr length))
+                (pct (ps:chain -math (round (* 100 (/ done-count 24)))))
+                (lbl (+ done-count " / 24 Completed"))
+                (hlbl (+ done-count " / 24 lessons")))
+           (ps:chain document (query-selector-all ".br-ac-progress-count")
+                     (for-each (lambda (el) (unless (eql (ps:@ el text-content) lbl) (setf (ps:@ el text-content) lbl)))))
+           (ps:chain document (query-selector-all ".br-hero-ac-progress")
+                     (for-each (lambda (el) (unless (eql (ps:@ el text-content) hlbl) (setf (ps:@ el text-content) hlbl)))))
+           (ps:chain document (query-selector-all ".br-ac-progress-fill")
+                     (for-each (lambda (el) (setf (ps:@ el style width) (+ pct "%")))))
+           (ps:chain document (query-selector-all ".br-ac-done-badge[data-lesson-id]")
+                     (for-each (lambda (el)
+                                 (let* ((lid (ps:chain el (get-attribute "data-lesson-id")))
+                                        (has (>= (ps:chain arr (index-of lid)) 0)))
+                                   (if has
+                                       (progn (ps:chain el class-list (add "br-is-done"))
+                                              (unless (eql (ps:@ el text-content) "Done ✓") (setf (ps:@ el text-content) "Done ✓")))
+                                       (ps:chain el class-list (remove "br-is-done")))))))
+           (ps:chain document (query-selector-all ".br-ac-chap-count[data-chap-lessons]")
+                     (for-each (lambda (el)
+                                 (let* ((list-str (ps:chain el (get-attribute "data-chap-lessons")))
+                                        (parts (if list-str (ps:chain list-str (split ",")) (ps:array)))
+                                        (hits 0))
+                                   (ps:chain parts (for-each (lambda (lid) (when (>= (ps:chain arr (index-of lid)) 0) (incf hits)))))
+                                   (let ((txt (+ hits " / " (ps:@ parts length))))
+                                     (unless (eql (ps:@ el text-content) txt) (setf (ps:@ el text-content) txt))))))))))
+     (defun apply-glossary-filter (q)
+       (let* ((needle (ps:chain (or q "") (to-lower-case) (trim)))
+              (shown 0)
+              (items (ps:chain document (query-selector-all ".br-ac-glossary-item"))))
+         (ps:chain items (for-each (lambda (el)
+                                     (let* ((hay (or (ps:chain el (get-attribute "data-search")) ""))
+                                            (ok (or (eql (ps:@ needle length) 0) (>= (ps:chain hay (index-of needle)) 0))))
+                                       (setf (ps:@ el style display) (if ok "" "none"))
+                                       (when ok (incf shown))))))
+         (let ((cnt (ps:chain document (get-element-by-id "br-glossary-count"))))
+           (when cnt
+             (let ((txt (+ "Showing " shown " of " (ps:@ items length) " terms")))
+               (unless (eql (ps:@ cnt text-content) txt) (setf (ps:@ cnt text-content) txt)))))))
      (defun sync-ui ()
        (let* ((active (ps:chain document (query-selector "[data-br-table]")))
+              (active-ac (ps:chain document (query-selector "[data-br-academy]")))
               (hero (ps:chain document (get-element-by-id "br-hero")))
               (root (ps:chain document (get-element-by-id "br-root")))
               (tt (and active (ps:chain active (get-attribute "data-br-table")))))
          (when hero
-           (setf (ps:@ hero style display) (if (and active tt (> (ps:@ tt length) 0)) "none" "")))
+           (setf (ps:@ hero style display) (if (or active-ac (and active tt (> (ps:@ tt length) 0))) "none" "")))
+         (sync-academy-progress)
+         (let ((gs (ps:chain document (get-element-by-id "br-glossary-search"))))
+           (when gs (apply-glossary-filter (ps:@ gs value))))
          (when (and tt (> (ps:@ tt length) 0))
            (safe-set local-storage "biritch-table" tt)
            (let ((lb (ps:chain document (query-selector ".br-link-box")))
@@ -460,7 +596,19 @@
            (safe-set local-storage "biritch-visitor" k))
          (set-input (ps:@ ids key) k nil)
          (set-input (ps:@ ids act) k nil)
+         (let ((sync-inp (ps:chain document (get-element-by-id (ps:@ ids acsync)))))
+           (when sync-inp
+             (let ((arr (read-ac-done)))
+               (set-input (ps:@ ids acsync) (ps:chain arr (join ",")) nil))))
          k))
+     (setf (ps:@ window br-filter-glossary)
+           (lambda (val) (apply-glossary-filter val)))
+     (setf (ps:@ window br-preview-bid-coach)
+           (lambda (btn)
+             (let* ((box (and btn (ps:chain btn (closest ".br-bid-area"))))
+                    (out (and box (ps:chain box (query-selector ".br-bid-coach-preview"))))
+                    (txt (and btn (ps:chain btn (get-attribute "data-coach-meaning")))))
+               (when (and out txt) (setf (ps:@ out text-content) txt)))))
      (setf (ps:@ window br-show-bid-meaning)
            (lambda (btn)
              (let* ((box (and btn (ps:chain btn (closest ".br-auction-wrap"))))
@@ -579,15 +727,15 @@
        (when (eql (typeof gdl-ajax) "function")
          (set-interval (lambda () (ensure-keys) (poll)) 8000))))))
 
-(defun br-page-js (poll-call arrive-call link-call key-id act-id name-id table-id)
+(defun br-page-js (poll-call arrive-call link-call key-id act-id name-id table-id &optional acsync-id)
   (format nil "(function(){
 function ev(){return {target:document.body,preventDefault:function(){},stopPropagation:function(){}};}
 function poll(){var event=ev();~a}
 function arrive(){var event=ev();~a}
 function arriveLink(){var event=ev();~a}
-var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
+var ids={key:'~a',act:'~a',name:'~a',table:'~a',acsync:'~a'};
 ~a
-})();" poll-call arrive-call link-call key-id act-id name-id table-id *br-page-body-js*))
+})();" poll-call arrive-call link-call key-id act-id name-id table-id (or acsync-id "") *br-page-body-js*))
 
 ;;; ---------------- HTML Rendering Helpers ----------------
 
@@ -628,7 +776,7 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
             (push row rows)))
     (nreverse rows)))
 
-(defun br-render-auction-table (dealer calls &optional conv)
+(defun br-render-auction-table (dealer calls &optional conv show-coach?)
   (let ((rows (br-auction-rows dealer calls)))
     (with-lhtml-string ()
       (:div :class "br-auction-wrap"
@@ -652,7 +800,15 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a'};
                                                   (str (br-bid-html bid))))))
                              (htm (:td (str "&nbsp;")))))))))))
         (when calls
-          (htm (:div :class "br-bid-meaning" "Tap any bid above to see its meaning.")))))))
+          (let ((latest-idx (1- (length calls))))
+            (htm (:div :class "br-bid-meaning"
+                       (if show-coach?
+                           (let ((last-entry (nth latest-idx calls)))
+                             (fmt "Latest (~a ~a): ~a"
+                                  (br-esc (br-seat-label (car last-entry)))
+                                  (br-esc (br-bid-label (cdr last-entry)))
+                                  (br-esc (br-explain-bid calls latest-idx conv))))
+                           "Tap any bid above to see its meaning.")))))))))
 
 (defun br-side-dummy-compact (hand)
   "Compact grouped suit-row view of an exposed West/East dummy hand."

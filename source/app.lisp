@@ -42,6 +42,13 @@
    (hint nil :settable)
    (show-guide nil :settable)
    (show-conv nil :settable)
+   (show-coach t :settable)
+   (academy-open? nil :settable)
+   (academy-tab :curriculum :settable)
+   (academy-lesson-id "1.1" :settable)
+   (academy-state nil :settable)
+   (academy-completed nil :settable)
+   (academy-term-id nil :settable)
    (beat 0 :settable)
    (shared (when (the my-table-name) (br-find-table (the my-table-name))))
    (beat-html
@@ -70,7 +77,22 @@
                 (htm (:span :class "br-live-pill"
                             (fmt "~d ~:*~[people~;person~:;people~] playing at ~d table~:p right now"
                                  people tables))))))
-          (:div :class "br-cards-grid"
+          (:div :class "br-cards-grid br-cards-grid-3"
+            (:div :class "br-panel-card br-panel-card-featured"
+              (:span :class "br-ac-pill" "Zero Jargon · " (:span :class "br-hero-ac-progress" "0 / 24 lessons"))
+              (:h2 "Learn Bridge (Start from Zero)")
+              (:p :class "br-note" :style "margin-top:0;margin-bottom:14px"
+                  "New to bridge? Learn tricks, trumps, the Dummy, and bidding in 24 bite-sized interactive hands — or jump straight into MiniBridge with zero bidding.")
+              (:button :type "button" :id "br-learn-bridge-btn" :class "br-btn br-btn-primary br-btn-lg"
+                       :onclick (the (gdl-ajax-call
+                                      :function-key :open-academy
+                                      :form-controls (list (the key-control) (the act-key-control) (the academy-sync-control))))
+                       "Learn Bridge (Start from Zero)")
+              (:button :type "button" :id "br-play-minibridge-btn" :class "br-btn br-btn-lg" :style "margin-top:8px"
+                       :onclick (the (gdl-ajax-call
+                                      :function-key :play-minibridge
+                                      :form-controls (list (the key-control) (the act-key-control) (the name-control))))
+                       "Play MiniBridge (No Bidding!)"))
             (:div :class "br-panel-card"
               (:h2 "Play the computer")
               (:p :class "br-note" :style "margin-top:0;margin-bottom:14px"
@@ -117,23 +139,31 @@
             (:button :type "button" :class "br-btn"
                      :onclick (the (gdl-ajax-call :function-key :show-games!))
                      "Games being played")
+            (:button :type "button" :id "br-landing-glossary-btn" :class "br-btn"
+                     :onclick (the (gdl-ajax-call
+                                    :function-key :open-glossary
+                                    :form-controls (list (the key-control) (the act-key-control) (the academy-sync-control))))
+                     "Plain-English Glossary")
             (:button :type "button" :id "br-landing-guide-btn" :class "br-btn"
                      :onclick (the (gdl-ajax-call :function-key :toggle-guide))
                      "Bridge Quick Guide"))
-          (:p :class "br-free" "No ads. No account. Nothing to install."))
+          (:p :class "br-free" "No ads. No account. Nothing to install. Built with Gendl."))
         ;; Collapsible Bridge Quick Guide
         (str (the guide-section div))
         ;; Live Games Lobby
         (str (the games-section div))
+        ;; Biritch Academy
+        (str (the academy-section div))
         ;; Active Bridge Table
         (str (the table-section div))
         ;; Hidden visitor & action key inputs
         (:div :style "display:none"
           (str (the key-control html-string))
-          (str (the act-key-control html-string)))
+          (str (the act-key-control html-string))
+          (str (the academy-sync-control html-string)))
         (str (the beat-section div))
         (:script
-         (str (let ((all (list (the key-control) (the act-key-control) (the name-control) (the table-control))))
+         (str (let ((all (list (the key-control) (the act-key-control) (the name-control) (the table-control) (the academy-sync-control))))
                 (br-page-js
                  (the (gdl-ajax-call :function-key :poll :quiet? t :form-controls (list (the key-control))))
                  (the (gdl-ajax-call :function-key :arrive :quiet? t :form-controls all))
@@ -141,7 +171,8 @@
                  (symbol-name (the key-control id))
                  (symbol-name (the act-key-control id))
                  (symbol-name (the name-control id))
-                 (symbol-name (the table-control id)))))))))
+                 (symbol-name (the table-control id))
+                 (symbol-name (the academy-sync-control id)))))))))
    (games-html
     (progn
       (the games-seen)
@@ -178,6 +209,7 @@
                                  (if c (str (br-contract-html c))
                                      (str (ecase ph
                                             (:waiting "Waiting")
+                                            (:minibridge-choose "MiniBridge")
                                             (:bidding "Bidding")
                                             (:playing "Playing")
                                             (:passed-out "Passed out")
@@ -207,6 +239,16 @@
                        :onclick (the (gdl-ajax-call :function-key :toggle-guide))
                        "Close"))
             (str (br-render-quick-guide-body))))))
+   (academy-html
+    (progn
+      (the academy-tab)
+      (the academy-lesson-id)
+      (the academy-state)
+      (the academy-completed)
+      (the academy-term-id)
+      (if (not (the academy-open?))
+          ""
+          (the (render-academy-html)))))
    (table-html
     (progn
       (the seen)
@@ -216,6 +258,7 @@
       (the review-trick)
       (the show-guide)
       (the show-conv)
+      (the show-coach)
       (let ((tbl (the shared)))
         (if (null tbl)
             ""
@@ -275,7 +318,8 @@
             (vul? (br-vulnerable-p (the-object tbl vul) (br-side seat)))
             (is-me? (eq seat (the (my-seat))))
             (hand (cdr (assoc seat (the-object tbl hands))))
-            (show-hcp? (and hand (the-object tbl (hand-visible-to? seat (the visitor-id))))))
+            (mb? (eq (the-object tbl table-mode) :minibridge))
+            (show-hcp? (and hand (or mb? (the-object tbl (hand-visible-to? seat (the visitor-id)))))))
        (with-lhtml-string ()
          (:div :class (format nil "br-plaque~:[~; br-turn~]" turn?)
            (:span (fmt "~a · ~a" (br-seat-short seat) (br-esc (if is-me? "You" who))))
@@ -359,11 +403,13 @@
             (dbl-ok? (and my-turn? (br-legal-bid? dealer calls turn :double)))
             (rdbl-ok? (and my-turn? (br-legal-bid? dealer calls turn :redouble)))
             (h (and my-turn? (eq (getf (the hint) :kind) :bid) (the hint)))
-            (hcode (getf h :code)))
+            (hcode (getf h :code))
+            (conv (the-object tbl conventions))
+            (coach? (the show-coach)))
        (with-lhtml-string ()
          (:div :class (format nil "br-bid-area~:[~; br-my-turn~]" my-turn?)
                :role "region" :aria-label "Bidding box"
-           (str (br-render-auction-table dealer calls (the-object tbl conventions)))
+           (str (br-render-auction-table dealer calls conv coach?))
            (when h
              (htm
               (:div :id "br-hint-box" :class "br-hint-box" :role "status" :aria-live "polite"
@@ -379,13 +425,17 @@
                         (dolist (st *br-strains*)
                           (let* ((b (list :bid lvl st))
                                  (ok? (br-legal-bid? dealer calls turn b))
-                                 (code (br-bid-code b)))
+                                 (code (br-bid-code b))
+                                 (cmean (when (and ok? coach?) (br-esc (or (br-coach-bid-meaning dealer calls turn b conv) "")))))
                             (if ok?
                                 (htm
                                  (:button :type "button"
                                           :class (format nil "br-bid-btn ~a~:[~; br-hinted~]"
                                                          (br-suit-css-class st) (and hcode (string= code hcode)))
                                           :data-bid (br-esc code)
+                                          :data-coach-meaning cmean
+                                          :onmouseenter (when coach? "window.brPreviewBidCoach(this)")
+                                          :onfocus (when coach? "window.brPreviewBidCoach(this)")
                                           :aria-label (br-esc (format nil "Bid ~d ~a" lvl (br-suit-word st)))
                                           :onclick (the (gdl-ajax-call
                                                          :function-key :make-bid
@@ -402,6 +452,9 @@
                   (:button :type "button"
                            :class (format nil "br-bid-btn br-act-pass~:[~; br-hinted~]" (and hcode (string= "P" hcode)))
                            :data-bid "P"
+                           :data-coach-meaning (when coach? (br-esc (or (br-coach-bid-meaning dealer calls turn :pass conv) "")))
+                           :onmouseenter (when coach? "window.brPreviewBidCoach(this)")
+                           :onfocus (when coach? "window.brPreviewBidCoach(this)")
                            :onclick (the (gdl-ajax-call
                                           :function-key :make-bid
                                           :arguments (list "P")
@@ -411,6 +464,9 @@
                       (htm (:button :type "button"
                                     :class (format nil "br-bid-btn br-act-dbl~:[~; br-hinted~]" (and hcode (string= "X" hcode)))
                                     :data-bid "X"
+                                    :data-coach-meaning (when coach? (br-esc (or (br-coach-bid-meaning dealer calls turn :double conv) "")))
+                                    :onmouseenter (when coach? "window.brPreviewBidCoach(this)")
+                                    :onfocus (when coach? "window.brPreviewBidCoach(this)")
                                     :onclick (the (gdl-ajax-call
                                                    :function-key :make-bid
                                                    :arguments (list "X")
@@ -419,12 +475,18 @@
                       (htm (:button :type "button" :class "br-bid-btn br-act-dbl" :data-bid "X" :disabled "disabled" "Double")))
                   (if rdbl-ok?
                       (htm (:button :type "button" :class "br-bid-btn br-act-rdbl" :data-bid "XX"
+                                    :data-coach-meaning (when coach? (br-esc (or (br-coach-bid-meaning dealer calls turn :redouble conv) "")))
+                                    :onmouseenter (when coach? "window.brPreviewBidCoach(this)")
+                                    :onfocus (when coach? "window.brPreviewBidCoach(this)")
                                     :onclick (the (gdl-ajax-call
                                                    :function-key :make-bid
                                                    :arguments (list "XX")
                                                    :form-controls (list (the act-key-control))))
                                     "Redouble"))
-                      (htm (:button :type "button" :class "br-bid-btn br-act-rdbl" :data-bid "XX" :disabled "disabled" "Redouble")))))
+                      (htm (:button :type "button" :class "br-bid-btn br-act-rdbl" :data-bid "XX" :disabled "disabled" "Redouble"))))
+                (when coach?
+                  (htm (:div :class "br-bid-coach-preview"
+                             "Coach: Hover or focus any bid button to see its plain-English meaning."))))
                (htm
                 (:div :class "br-wait-msg" :role "status" :aria-live "polite"
                   (fmt "Waiting for ~a to bid..." (br-esc (br-seat-label turn))))))))))
@@ -647,6 +709,437 @@
                     :onclick (the (gdl-ajax-call :function-key :fill-bots
                                                  :form-controls (list (the act-key-control))))
                     "Fill open seats with Computers")))))
+   (render-minibridge-picker (tbl)
+     (let* ((info (the-object tbl minibridge-info))
+            (hcp-alist (getf info :hcp))
+            (ns-hcp (or (getf info :ns-hcp) 0))
+            (suits (getf info :suits))
+            (rec-strain (or (getf info :rec-strain) :nt))
+            (rec-kind (or (getf info :rec-level-kind) :part-score))
+            (sel-strain (or (the-object tbl minibridge-strain) rec-strain))
+            (sel-fit (fourth (assoc sel-strain suits)))
+            (ps-lvl (br-minibridge-level-for-kind sel-strain :part-score))
+            (gm-lvl (br-minibridge-level-for-kind sel-strain :game))
+            (sl-lvl (br-minibridge-level-for-kind sel-strain :slam))
+            (strain-code (ecase sel-strain (:clubs "C") (:diamonds "D") (:hearts "H") (:spades "S") (:nt "NT"))))
+       (with-lhtml-string ()
+         (:div :id "br-minibridge-picker" :class "br-mb-box"
+           (:h3 "MiniBridge — Pick Your Contract")
+           (:p :style "font-size:12.5px;color:#4b5563;margin:0 0 8px"
+               "No bidding needed! Compare all four hands' High-Card Points and pick your side's best trump suit (or No-Trump).")
+           (:div :class "br-mb-hcp-row"
+             (dolist (s *br-seats*)
+               (let ((pts (or (cdr (assoc s hcp-alist)) 0))
+                     (ns? (eq (br-side s) :ns)))
+                 (htm (:span :class (format nil "br-mb-hcp-pill~:[~; br-mb-strong~]" ns?)
+                             (fmt "~a: ~d HCP" (br-seat-label s) pts))))))
+           (:div :style "background:#f0fdf4;border:1px solid #86efac;border-radius:9px;padding:7px 10px;margin-bottom:8px;font-size:13px;color:#14532d;font-weight:700"
+                 (fmt "Combined N+S: ~d HCP — ~a"
+                      ns-hcp
+                      (case rec-kind
+                        (:slam "Slam range (33+ HCP)!")
+                        (:game "Game range (25+ HCP)!")
+                        (t "Part-Score range (under 25 HCP)."))))
+           (:div :style "font-size:12px;font-weight:700;color:#374151;text-align:left" "1. Choose Trump Suit or No-Trump (NT):")
+           (:div :class "br-mb-strains"
+             (dolist (st '(:spades :hearts :diamonds :clubs :nt))
+               (let* ((sc (ecase st (:clubs "C") (:diamonds "D") (:hearts "H") (:spades "S") (:nt "NT")))
+                      (row (assoc st suits))
+                      (n1 (or (second row) 0))
+                      (n2 (or (third row) 0))
+                      (tot (or (fourth row) 0))
+                      (fit? (and (not (eq st :nt)) (>= tot 8)))
+                      (sel? (eq st sel-strain)))
+                 (htm
+                  (:button :type "button"
+                           :class (format nil "br-mb-strain-btn ~a~:[~; br-mb-sel~]" (br-suit-css-class st) sel?)
+                           :data-mb-strain sc
+                           :onclick (the (gdl-ajax-call :function-key :select-mb-strain
+                                                        :arguments (list sc)
+                                                        :form-controls (list (the act-key-control))))
+                           (:span (fmt "~a ~a" (br-suit-symbol st) (if (eq st :nt) "NT" (string-capitalize (br-suit-word st)))))
+                           (:span :style "font-size:11px;color:#4b5563"
+                                  (if (eq st :nt) "No trumps" (fmt "~d+~d = ~d" n1 n2 tot)))
+                           (when fit?
+                             (htm (:span :class "br-mb-fit-tag" "8+ FIT!"))))))))
+           (:div :style "font-size:12.5px;font-weight:600;color:#1f2937;margin-top:4px"
+                 (if (eq sel-strain :nt)
+                     (fmt "Selected: No-Trump (NT) · Combined ~d HCP" ns-hcp)
+                     (fmt "Selected: ~a (~a) · ~d cards combined~:[~; — 8+ Fit!~]"
+                          (string-capitalize (br-suit-word sel-strain))
+                          (br-suit-symbol sel-strain)
+                          (or sel-fit 0)
+                          (and sel-fit (>= sel-fit 8)))))
+           (:div :style "font-size:12px;font-weight:700;color:#374151;text-align:left;margin-top:10px" "2. Pick Level & Start Play:")
+           (:div :class "br-mb-levels"
+             (dolist (spec (list (list :part-score "Part-Score" ps-lvl "PS")
+                                 (list :game "Game (Bonus!)" gm-lvl "GAME")
+                                 (list :slam "Small Slam" sl-lvl "SLAM")))
+               (let* ((k (first spec))
+                      (title (second spec))
+                      (lvl (third spec))
+                      (code (fourth spec))
+                      (rec? (eq k rec-kind)))
+                 (htm
+                  (:button :type "button"
+                           :class (format nil "br-mb-lvl-btn~:[~; br-mb-rec~]" rec?)
+                           :data-mb-level code
+                           :onclick (the (gdl-ajax-call :function-key :choose-mb-contract
+                                                        :arguments (list strain-code code)
+                                                        :form-controls (list (the act-key-control))))
+                           (:div (fmt "~d~a · ~a" lvl (br-suit-symbol sel-strain) title))
+                           (:div :style "font-size:11px;opacity:.88;margin-top:2px"
+                                 (fmt "Need ~d of 13 tricks" (+ 6 lvl))))))))))))
+   (render-coach-bar (tbl)
+     (let* ((ph (the-object tbl phase))
+            (c (the-object tbl contract))
+            (mb? (eq (the-object tbl table-mode) :minibridge))
+            (my-seat (or (the (my-seat)) :south))
+            (my-hand (cdr (assoc my-seat (the-object tbl hands))))
+            (my-init (cdr (assoc my-seat (the-object tbl initial-hands))))
+            (my-hcp (br-hand-hcp (or my-hand my-init)))
+            (summary (br-coach-contract-summary c (the-object tbl ns-tricks) (the-object tbl ew-tricks))))
+       (with-lhtml-string ()
+         (:div :id "br-coach-bar" :class "br-coach-bar"
+           (:div :class "br-coach-pills"
+             (:span :class "br-coach-badge"
+                    (:strong "Coach")
+                    (if (and mb? (eq ph :minibridge-choose))
+                        (htm "MiniBridge: check combined HCP & 8+ fits, then pick your contract.")
+                        (if summary
+                            (htm (str (br-esc (getf summary :label)))
+                                 " · "
+                                 (:strong (str (br-esc (getf summary :progress)))))
+                            (if (eq ph :bidding)
+                                (htm "Auction: name a trump suit (or NT) and extra tricks past 6 (+6 Book).")
+                                (htm "Hand complete — review the 4 hands or deal again.")))))
+             (when (and mb? c (eq (br-side (getf c :declarer)) :ew) (eq ph :playing))
+               (let ((ew-hcp (or (getf (the-object tbl minibridge-info) :ew-hcp) 0)))
+                 (htm (:span :class "br-coach-badge"
+                             (fmt "E-W hold ~d HCP and chose ~a — you are defending!"
+                                  ew-hcp (br-esc (br-contract-label c))))))))
+           (:div :class "br-coach-pills"
+             (:span :class "br-coach-badge"
+                    (fmt "Your Hand: ~d HCP" my-hcp)))))))
+   (render-academy-hand (st seat hand css h complete? allow-all? humans)
+     (let* ((cur (getf st :current-trick))
+            (turn (getf st :turn))
+            (turn? (and (not complete?) (eq turn seat) (member seat humans)))
+            (legal (when turn? (br-legal-cards hand cur)))
+            (hcode (and h (getf h :code))))
+       (with-lhtml-string ()
+         (:div :class (format nil "br-hand-fan ~a~:[~; br-my-turn~]" css turn?)
+           (if (null hand)
+               (htm (:span :style "font-size:12px;color:#bbf7d0;opacity:.75" "No cards left"))
+               (dolist (card hand)
+                 (let* ((code (br-card-code card))
+                        (legal? (and turn? (member card legal :test #'equal)))
+                        (clickable? (and turn? (or legal? allow-all?)))
+                        (hinted? (and clickable? hcode (string= code hcode)))
+                        (cls (cond (hinted? "br-card-btn br-legal br-hinted")
+                                   (legal? "br-card-btn br-legal")
+                                   (clickable? "br-card-btn br-legal")
+                                   (turn? "br-card-btn br-illegal")
+                                   (t "br-card-btn br-static"))))
+                   (if clickable?
+                       (htm (:button :type "button" :class cls :data-ac-card (br-esc code)
+                                     :aria-label (br-esc (format nil "Play ~a" (br-card-pretty card)))
+                                     :onclick (the (gdl-ajax-call :function-key :academy-play-card :arguments (list code)))
+                                     (str (br-card-svg card))))
+                       (htm (:button :type "button" :class cls :data-ac-card (br-esc code)
+                                     :disabled "disabled"
+                                     (str (br-card-svg card))))))))))))
+   (render-academy-html ()
+     (let* ((tab (the academy-tab))
+            (done-list (the academy-completed))
+            (done-csv (format nil "~{~a~^,~}" done-list))
+            (done-cnt (length done-list))
+            (pct (round (* 100 (/ done-cnt 24.0)))))
+       (with-lhtml-string ()
+         (:div :id "br-academy" :class "br-ac-shell" :data-br-academy "1" :data-br-academy-completed (br-esc done-csv)
+           (:div :class "br-topbar"
+             (:div :class "br-top-group"
+               (:span :style "font-family:Georgia,serif;font-weight:700;font-size:18px;color:#fef3c7" "Biritch Academy")
+               (:span :class "br-badge br-ac-progress-count" (fmt "~d / 24 Completed" done-cnt))
+               (:div :class "br-ac-progress-wrap"
+                 (:div :class "br-ac-progress-fill" :style (format nil "width:~d%" pct))))
+             (:div :class "br-top-group"
+               (:button :type "button" :id "br-ac-tab-curriculum"
+                        :class (format nil "br-btn br-btn-sm br-btn-dark~:[~; br-active~]" (eq tab :curriculum))
+                        :onclick (the (gdl-ajax-call :function-key :academy-tab! :arguments (list "curriculum")))
+                        "Curriculum")
+               (:button :type "button" :id "br-ac-tab-glossary"
+                        :class (format nil "br-btn br-btn-sm br-btn-dark~:[~; br-active~]" (eq tab :glossary))
+                        :onclick (the (gdl-ajax-call :function-key :academy-tab! :arguments (list "glossary")))
+                        "Glossary")
+               (:button :type "button" :id "br-ac-minibridge-btn" :class "br-btn br-btn-sm br-btn-dark"
+                        :onclick (the (gdl-ajax-call
+                                       :function-key :play-minibridge
+                                       :form-controls (list (the key-control) (the act-key-control) (the name-control))))
+                        "Play MiniBridge")
+               (:button :type "button" :id "br-4c-btn" :class "br-btn br-btn-sm br-btn-dark"
+                        :aria-pressed "false" :onclick "window.brToggle4color()" "4-Color Deck")
+               (:button :type "button" :id "br-large-btn" :class "br-btn br-btn-sm br-btn-dark"
+                        :aria-pressed "false" :onclick "window.brToggleLargeCards()" "Large Cards")
+               (:button :type "button" :id "br-ac-lobby-btn" :class "br-btn br-btn-sm br-btn-dark"
+                        :onclick (the (gdl-ajax-call :function-key :academy-close))
+                        "Lobby")))
+           (:div :class "br-ac-body"
+             (ecase tab
+               (:curriculum
+                (htm
+                 (:div :style "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px"
+                   (:div
+                    (:h2 :style "margin:0;font-family:Georgia,serif;font-size:21px;color:#111827" "Learn Bridge from Zero")
+                    (:p :style "margin:3px 0 0;font-size:13.5px;color:#4b5563"
+                        "24 short interactive lessons across 6 chapters — start at Lesson 1.1 or jump into any topic."))
+                   (:button :type "button" :class "br-btn br-btn-primary"
+                            :onclick (the (gdl-ajax-call :function-key :academy-start-lesson :arguments (list "1.1")))
+                            "Start Lesson 1.1 →"))
+                 (:div :class "br-ac-chapters"
+                   (dolist (ch (br-academy-chapters))
+                     (let* ((cnum (getf ch :num))
+                            (lessons (br-academy-chapter-lessons cnum))
+                            (ids-csv (format nil "~{~a~^,~}" (mapcar (lambda (l) (getf l :id)) lessons)))
+                            (c-done (count-if (lambda (l) (member (getf l :id) done-list :test #'string=)) lessons)))
+                       (htm
+                        (:div :class "br-ac-chap-card"
+                          (:div :class "br-ac-chap-head"
+                            (:h3 :class "br-ac-chap-title" (fmt "Ch ~d: ~a" cnum (br-esc (getf ch :title))))
+                            (:span :class "br-ac-done-badge br-ac-chap-count" :data-chap-lessons (br-esc ids-csv)
+                                   (fmt "~d / ~d" c-done (length lessons))))
+                          (:p :style "margin:0;font-size:13px;color:#4b5563;line-height:1.4"
+                              (str (br-esc (getf ch :tagline))))
+                          (:div :class "br-ac-lesson-list"
+                            (dolist (l lessons)
+                              (let* ((lid (getf l :id))
+                                     (is-done? (member lid done-list :test #'string=)))
+                                (htm
+                                 (:button :type "button" :class "br-ac-lesson-btn" :data-lesson-btn (br-esc lid)
+                                          :onclick (the (gdl-ajax-call :function-key :academy-start-lesson :arguments (list lid)))
+                                          (:span (fmt "~a · ~a" (br-esc lid) (br-esc (getf l :title))))
+                                          (:span :class (format nil "br-ac-done-badge~:[~; br-is-done~]" is-done?)
+                                                 :data-lesson-id (br-esc lid)
+                                                 (str (if is-done? "Done ✓" "Start →")))))))))))))))
+               (:glossary
+                (let ((terms (br-academy-glossary)))
+                  (htm
+                   (:div :style "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px"
+                     (:div
+                      (:h2 :style "margin:0;font-family:Georgia,serif;font-size:21px;color:#111827" "Plain-English Bridge Glossary")
+                      (:p :id "br-glossary-count" :style "margin:3px 0 0;font-size:13px;color:#4b5563"
+                          (fmt "Showing ~d of ~d terms" (length terms) (length terms))))
+                     (:input :type "search" :id "br-glossary-search" :class "br-ac-search"
+                             :placeholder "Search terms (e.g. trick, trump, dummy, book, Stayman)..."
+                             :aria-label "Search bridge glossary"
+                             :oninput "window.brFilterGlossary(this.value)"))
+                   (:div :class "br-ac-glossary-grid"
+                     (dolist (g terms)
+                       (let ((hay (string-downcase (format nil "~a ~a ~a ~a"
+                                                           (getf g :term) (getf g :category)
+                                                           (getf g :short) (getf g :example)))))
+                         (htm
+                          (:div :class "br-ac-glossary-item" :data-term (br-esc (getf g :id)) :data-search (br-esc hay)
+                            (:div :style "display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px"
+                              (:strong :style "font-size:15px;color:#14532d" (str (br-esc (getf g :term))))
+                              (:span :class "br-ac-done-badge" (str (br-esc (getf g :category)))))
+                            (:p :style "margin:0 0 5px;font-size:13px;color:#1f2937;line-height:1.45"
+                                (str (br-esc (getf g :short))))
+                            (:p :style "margin:0;font-size:12px;color:#4b5563;line-height:1.4"
+                                (:strong "Example: ") (str (br-esc (getf g :example))))))))))))
+               (:lesson
+                (let* ((st (or (the academy-state) (br-academy-init-lesson (the academy-lesson-id))))
+                       (lid (getf st :id))
+                       (lesson (br-academy-lesson lid))
+                       (stage (getf st :stage))
+                       (fb (getf st :feedback))
+                       (h (getf st :hint))
+                       (complete? (getf st :complete?))
+                       (next-id (br-academy-next-lesson-id lid))
+                       (active-term (and (the academy-term-id) (br-academy-find-term (the academy-term-id)))))
+                  (htm
+                   (:div :class "br-ac-goal-box"
+                     (:div :style "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px"
+                       (:div
+                        (:div :style "font-size:12px;font-weight:700;color:#166534;text-transform:uppercase;letter-spacing:.03em"
+                              (fmt "Chapter ~d · Lesson ~a" (getf lesson :chapter) (br-esc lid)))
+                        (:h2 :style "margin:2px 0 0;font-family:Georgia,serif;font-size:20px;color:#111827"
+                             (str (br-esc (getf lesson :title)))))
+                       (:div :style "display:flex;flex-wrap:wrap;gap:6px"
+                         (:button :type "button" :id "br-ac-undo-btn" :class "br-btn br-btn-sm"
+                                  :onclick (the (gdl-ajax-call :function-key :academy-undo!))
+                                  "Undo / Try Again")
+                         (:button :type "button" :id "br-ac-hint-btn" :class "br-btn br-btn-sm"
+                                  :onclick (the (gdl-ajax-call :function-key :academy-hint!))
+                                  "Show Me (Hint)")
+                         (:button :type "button" :id "br-ac-reset-btn" :class "br-btn br-btn-sm"
+                                  :onclick (the (gdl-ajax-call :function-key :academy-reset!))
+                                  "Reset")
+                         (:button :type "button" :class "br-btn br-btn-sm"
+                                  :onclick (the (gdl-ajax-call :function-key :academy-tab! :arguments (list "curriculum")))
+                                  "← Curriculum")))
+                     (:p :style "margin:8px 0 0;font-size:14.5px;color:#1f2937;font-weight:600"
+                         "Goal: " (str (br-esc (getf lesson :goal))))
+                     (when (getf lesson :terms)
+                       (htm
+                        (:div :class "br-ac-terms"
+                          (:span :style "font-size:12px;color:#4b5563;font-weight:600" "Tap any term:")
+                          (dolist (tn (getf lesson :terms))
+                            (htm (:button :type "button" :class "br-ac-term-pill"
+                                          :onclick (the (gdl-ajax-call :function-key :academy-toggle-term :arguments (list tn)))
+                                          (str (br-esc tn))))))))
+                     (when active-term
+                       (htm
+                        (:div :class "br-ac-term-pop"
+                          (:strong (str (br-esc (getf active-term :term))) ": ")
+                          (str (br-esc (getf active-term :short)))))))
+                   (:div :class "br-felt" :style "border-radius:14px"
+                     (if (eq stage :play)
+                         (let* ((hands (getf st :hands))
+                                (turn (getf st :turn))
+                                (cur (getf st :current-trick))
+                                (done (getf st :completed-tricks))
+                                (last-done (car (last done)))
+                                (plays (or cur (getf last-done :plays)))
+                                (show-faded? (and (null cur) (not (null last-done))))
+                                (win-seat (when show-faded? (getf last-done :winner)))
+                                (trump (or (getf lesson :trump) :nt))
+                                (humans (or (getf lesson :human-controls) '(:south)))
+                                (north-hand (cdr (assoc :north hands)))
+                                (south-hand (cdr (assoc :south hands)))
+                                (allow-all? (getf lesson :allow-illegal-feedback?))
+                                (trump-badge (if (eq trump :nt) "No-Trump (NT)"
+                                                 (format nil "Trump: ~a (~a)" (string-capitalize (br-suit-word trump)) (br-suit-symbol trump)))))
+                             (htm
+                              (:div :style "display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:8px"
+                                (:span :class "br-badge br-badge-contract" (str (br-esc trump-badge)))
+                                (:span :class "br-badge" (fmt "Your Tricks: ~d~:[~; / Target ~d~]"
+                                                               (getf st :ns-tricks)
+                                                               (plusp (or (getf lesson :target-tricks) 0))
+                                                               (or (getf lesson :target-tricks) 0))))
+                              (:div :class "br-table-grid"
+                                (:div :class "br-seat-n"
+                                  (:div :class (format nil "br-plaque~:[~; br-turn~]" (and (not complete?) (eq turn :north)))
+                                        "N · Partner" (when (member :north humans) (htm (:span :class "br-tag br-tag-dum" "Dummy"))))
+                                  (if (member :north humans)
+                                      (str (the (render-academy-hand st :north north-hand "br-hand-north" h complete? allow-all? humans)))
+                                      (htm (:div :class "br-hand-fan br-hand-north"
+                                             (loop repeat (min 5 (length north-hand)) do
+                                                   (htm (:div :class "br-card-btn br-static" (str (br-card-back-svg)))))))))
+                                (:div :class "br-seat-w"
+                                  (:div :class "br-plaque" "W · West")
+                                  (:div :class "br-side-count" (fmt "~d card~:p" (length (cdr (assoc :west hands))))))
+                                (:div :class "br-center"
+                                  (:div :class (format nil "br-trick-mat~:[~; br-trick-faded~]" show-faded?)
+                                    (:div :class "br-trick-slot-n"
+                                      (let ((c (cdr (assoc :north plays))))
+                                        (when c (htm (:div :class (if (eq win-seat :north) "br-trick-card br-trick-winner-card" "br-trick-card")
+                                                           (str (br-card-svg c)))))))
+                                    (:div :class "br-trick-slot-w"
+                                      (let ((c (cdr (assoc :west plays))))
+                                        (when c (htm (:div :class (if (eq win-seat :west) "br-trick-card br-trick-winner-card" "br-trick-card")
+                                                           (str (br-card-svg c)))))))
+                                    (:div :class "br-trick-compass" (str (if complete? "✓" (if turn (br-seat-short turn) "•"))))
+                                    (:div :class "br-trick-slot-e"
+                                      (let ((c (cdr (assoc :east plays))))
+                                        (when c (htm (:div :class (if (eq win-seat :east) "br-trick-card br-trick-winner-card" "br-trick-card")
+                                                           (str (br-card-svg c)))))))
+                                    (:div :class "br-trick-slot-s"
+                                      (let ((c (cdr (assoc :south plays))))
+                                        (when c (htm (:div :class (if (eq win-seat :south) "br-trick-card br-trick-winner-card" "br-trick-card")
+                                                           (str (br-card-svg c))))))))
+                                  (unless complete?
+                                    (htm (:div :class "br-trick-banner"
+                                               (if (eq turn :north)
+                                                   "Your turn: click a card in North (Dummy)!"
+                                                   "Your turn: click a card in your South hand!")))))
+                                (:div :class "br-seat-e"
+                                  (:div :class "br-plaque" "E · East")
+                                  (:div :class "br-side-count" (fmt "~d card~:p" (length (cdr (assoc :east hands))))))
+                                (:div :class "br-seat-s"
+                                  (:div :class (format nil "br-plaque~:[~; br-turn~]" (and (not complete?) (eq turn :south)))
+                                        "S · You")
+                                  (str (the (render-academy-hand st :south south-hand "br-hand-south" h complete? allow-all? humans))))))))
+                         (let* ((step (br-academy-current-choice-step st))
+                                (shands (and step (getf step :hands)))
+                                (snorth (cdr (assoc :north shands)))
+                                (ssouth (cdr (assoc :south shands)))
+                                (sauc (and step (getf step :auction)))
+                                (sbadge (and step (getf step :badge)))
+                                (hcode (and h (getf h :code)))
+                                (tried (getf st :last-tried)))
+                           (htm
+                            (when snorth
+                              (htm
+                               (:div :class "br-seat-n" :style "margin-bottom:8px"
+                                 (:div :class "br-plaque" "N · Partner" (:span :class "br-tag br-tag-hcp" (fmt "~d HCP" (br-hand-hcp snorth))))
+                                 (:div :class "br-hand-fan br-hand-north"
+                                   (dolist (c snorth)
+                                     (htm (:div :class "br-card-btn br-static" (str (br-card-svg c)))))))))
+                            (:div :style "display:flex;justify-content:center;margin:6px 0"
+                              (:div :class "br-ac-choice-box"
+                                (when sbadge
+                                  (htm (:div :style "display:inline-block;padding:3px 10px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12.5px;font-weight:700;margin-bottom:8px"
+                                             (str (br-esc sbadge)))))
+                                (when sauc
+                                  (htm (:div :style "margin-bottom:8px"
+                                             (str (br-render-auction-table (first sauc) (second sauc) nil t)))))
+                                (when step
+                                  (htm
+                                   (:div :style "font-size:15px;font-weight:700;color:#111827;line-height:1.4"
+                                         (str (br-esc (getf step :prompt))))
+                                   (unless complete?
+                                     (htm
+                                      (:div :class "br-ac-choice-grid"
+                                        (dolist (opt (getf step :options))
+                                          (let* ((oc (getf opt :code))
+                                                 (hinted? (and hcode (string-equal oc hcode)))
+                                                 (tried? (and tried (string-equal oc tried))))
+                                            (htm
+                                             (:button :type "button"
+                                                      :class (format nil "br-ac-choice-btn ~a~:[~; br-hinted~]~:[~; br-tried~]"
+                                                                     (or (getf opt :css) "") hinted? tried?)
+                                                      :data-ac-choice (br-esc oc)
+                                                      :onclick (the (gdl-ajax-call :function-key :academy-pick-choice :arguments (list oc)))
+                                                      (str (br-esc (getf opt :label))))))))))))))
+                            (when ssouth
+                              (htm
+                               (:div :class "br-seat-s" :style "margin-top:8px"
+                                 (:div :class "br-plaque" "S · Your Hand" (:span :class "br-tag br-tag-hcp" (fmt "~d HCP" (br-hand-hcp ssouth))))
+                                 (:div :class "br-hand-fan br-hand-south"
+                                   (dolist (c ssouth)
+                                     (htm (:div :class "br-card-btn br-static" (str (br-card-svg c))))))))))))
+                     (when fb
+                       (let ((good? (eq (getf fb :kind) :good)))
+                         (htm
+                          (:div :id "br-ac-feedback"
+                                :class (format nil "br-ac-feedback ~a" (if good? "br-ac-feedback-good" "br-ac-feedback-warn"))
+                                :role "status" :aria-live "polite"
+                                (str (if good? "Coach: " "Coach Tip: "))
+                                (str (br-esc (getf fb :msg)))))))
+                     (when (and h (not complete?))
+                       (htm
+                        (:div :id "br-ac-hint" :class "br-hint-box" :style "margin:6px auto"
+                          (:strong "Hint: ") (str (br-esc (getf h :msg))))))
+                     (when complete?
+                       (htm
+                        (:div :id "br-ac-complete-banner" :class "br-ac-complete"
+                          (:div :style "font-family:Georgia,serif;font-size:18px;font-weight:700;margin-bottom:4px"
+                                "Lesson Complete! ★")
+                          (:p :style "margin:0 0 10px;font-size:13.5px;line-height:1.45"
+                              (:strong "Key Takeaway: ") (str (br-esc (getf lesson :takeaway))))
+                          (:div :style "display:flex;flex-wrap:wrap;gap:8px"
+                            (if next-id
+                                (htm (:button :type "button" :id "br-ac-next-btn" :class "br-btn br-btn-primary"
+                                              :onclick (the (gdl-ajax-call :function-key :academy-start-lesson :arguments (list next-id)))
+                                              (fmt "Next Lesson (~a) →" (br-esc next-id))))
+                                (htm (:button :type "button" :id "br-ac-next-btn" :class "br-btn br-btn-primary"
+                                              :onclick (the (gdl-ajax-call :function-key :play-minibridge
+                                                                           :form-controls (list (the key-control) (the act-key-control) (the name-control))))
+                                              "Graduate to MiniBridge →")))
+                            (:button :type "button" :class "br-btn"
+                                     :onclick (the (gdl-ajax-call :function-key :academy-tab! :arguments (list "curriculum")))
+                                     "Curriculum"))))))))))))))
    (render-table-html (tbl)
      (let* ((tname (the-object tbl name))
             (ph (the-object tbl phase))
@@ -675,6 +1168,8 @@
            (:div :class "br-topbar"
              (:div :class "br-top-group"
                (:span :style "font-family:Georgia,serif;font-weight:700;font-size:17px;color:#fef3c7" "Biritch")
+               (when (eq (the-object tbl table-mode) :minibridge)
+                 (htm (:span :class "br-badge" :style "background:#fef3c7;color:#14532d" "MiniBridge")))
                (:span :class "br-badge" (fmt "Board ~d" (the-object tbl board-no)))
                (:span :class "br-badge" (fmt "Dealer: ~a" (br-seat-short (the-object tbl dealer))))
                (:span :class (format nil "br-badge ~a" (if (eq vul :none) "br-badge-vul-none" "br-badge-vul-hot"))
@@ -715,6 +1210,11 @@
                      (htm
                       (:button :type "button" :id "br-undo-btn" :class "br-btn br-btn-sm br-btn-dark"
                                :disabled "disabled" "Undo"))))
+               (:button :type "button" :id "br-coach-btn"
+                        :class (format nil "br-btn br-btn-sm br-btn-dark~:[~; br-active~]" (the show-coach))
+                        :aria-pressed (if (the show-coach) "true" "false")
+                        :onclick (the (gdl-ajax-call :function-key :toggle-coach))
+                        (str (if (the show-coach) "Coach: On" "Coach: Off")))
                (:button :type "button" :id "br-conv-btn"
                         :class (format nil "br-btn br-btn-sm br-btn-dark~:[~; br-active~]" (the show-conv))
                         :onclick (the (gdl-ajax-call :function-key :toggle-conv-panel))
@@ -777,6 +1277,9 @@
                                                                :arguments (list code)
                                                                :form-controls (list (the act-key-control))))
                                   (fmt "~a: ~a" lbl (if on? "On" "Off")))))))))))
+           ;; Beginner Coach Plain-English Bar
+           (when (the show-coach)
+             (str (the (render-coach-bar tbl))))
            ;; Green Baize Felt Table
            (:div :class "br-felt"
              (:div :class "br-table-grid"
@@ -792,6 +1295,7 @@
                (:div :class "br-center"
                  (ecase ph
                    (:waiting (str (the (render-waiting-box tbl))))
+                   (:minibridge-choose (str (the (render-minibridge-picker tbl))))
                    (:bidding (str (the (render-bidding-box tbl))))
                    (:playing (str (the (render-trick-mat tbl bottom-seat left-seat top-seat right-seat))))
                    ((:passed-out :scored) (str (the (render-score-card tbl))))))
@@ -984,6 +1488,7 @@
    (start-imp-match ()
      (when (the (key-ok?))
        (the (register-name!))
+       (the (set-slot! :academy-open? nil))
        (the (set-slot! :watch-only nil))
        (the (set-slot! :show-games nil))
        (the (set-slot! :show-last-trick nil))
@@ -1018,6 +1523,7 @@
    (play-computer ()
      (when (the (key-ok?))
        (the (register-name!))
+       (the (set-slot! :academy-open? nil))
        (the (set-slot! :watch-only nil))
        (the (set-slot! :show-games nil))
        (the (set-slot! :show-last-trick nil))
@@ -1036,6 +1542,7 @@
    (new-table ()
      (when (the (key-ok?))
        (the (register-name!))
+       (the (set-slot! :academy-open? nil))
        (the (set-slot! :watch-only nil))
        (the (set-slot! :show-games nil))
        (the (set-slot! :show-last-trick nil))
@@ -1176,6 +1683,142 @@
      nil)
    (toggle-conv-panel ()
      (the (set-slot! :show-conv (not (the show-conv))))
+     nil)
+   (toggle-coach ()
+     (the (set-slot! :show-coach (not (the show-coach))))
+     nil)
+   (play-minibridge ()
+     (when (the (key-ok?))
+       (the (register-name!))
+       (the (set-slot! :academy-open? nil))
+       (the (set-slot! :watch-only nil))
+       (the (set-slot! :show-games nil))
+       (the (set-slot! :show-last-trick nil))
+       (the (set-slot! :review-trick nil))
+       (the (set-slot! :hint nil))
+       (the (set-slot! :notice ""))
+       (let ((me (the visitor-id))
+             (name (br-fresh-table-name)))
+         (when me
+           (when (the shared) (the-object (the shared) (leave-seat! me)))
+           (the (switch-table! name))
+           (the-object (the table-control) (set-slot! :value name))
+           (let ((tbl (the shared)))
+             (the-object tbl (watch! self))
+             (the-object tbl (setup-minibridge! me))
+             (the (sync!))))))
+     nil)
+   (select-mb-strain (code)
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+       (let ((st (cond ((string-equal code "S") :spades)
+                       ((string-equal code "H") :hearts)
+                       ((string-equal code "D") :diamonds)
+                       ((string-equal code "C") :clubs)
+                       ((string-equal code "NT") :nt))))
+         (when st
+           (the-object (the shared) (select-minibridge-strain! (the visitor-id) st))
+           (the (sync!)))))
+     nil)
+   (choose-mb-contract (strain-code level-code)
+     (when (and (the shared) (the (act-ok?)) (the (my-seat)))
+       (let ((st (cond ((string-equal strain-code "S") :spades)
+                       ((string-equal strain-code "H") :hearts)
+                       ((string-equal strain-code "D") :diamonds)
+                       ((string-equal strain-code "C") :clubs)
+                       ((string-equal strain-code "NT") :nt)))
+             (lvl (cond ((string-equal level-code "PS") :part-score)
+                        ((string-equal level-code "GAME") :game)
+                        ((string-equal level-code "SLAM") :slam))))
+         (when (and st lvl)
+           (the-object (the shared) (choose-minibridge-contract! (the visitor-id) st lvl))
+           (the (sync!)))))
+     nil)
+   (merge-academy-sync! ()
+     (let ((raw (or (the academy-sync-control value) "")))
+       (when (plusp (length raw))
+         (let ((cur (copy-list (the academy-completed))))
+           (dolist (tok (br-split-char raw #\,))
+             (let ((clean (string-trim " " tok)))
+               (when (and (br-academy-lesson clean) (not (member clean cur :test #'string=)))
+                 (push clean cur))))
+           (the (set-slot! :academy-completed (nreverse cur)))))))
+   (record-academy-completion! (st)
+     (when (and st (getf st :complete?))
+       (let ((lid (getf st :id)))
+         (unless (member lid (the academy-completed) :test #'string=)
+           (the (set-slot! :academy-completed (append (the academy-completed) (list lid))))))))
+   (open-academy ()
+     (the (key-ok?))
+     (the (merge-academy-sync!))
+     (the (set-slot! :show-games nil))
+     (the (set-slot! :show-guide nil))
+     (the (set-slot! :academy-term-id nil))
+     (the (set-slot! :academy-tab :curriculum))
+     (the (set-slot! :academy-open? t))
+     nil)
+   (open-glossary ()
+     (the (key-ok?))
+     (the (merge-academy-sync!))
+     (the (set-slot! :show-games nil))
+     (the (set-slot! :show-guide nil))
+     (the (set-slot! :academy-term-id nil))
+     (the (set-slot! :academy-tab :glossary))
+     (the (set-slot! :academy-open? t))
+     nil)
+   (academy-tab! (tab-code)
+     (let ((tab (cond ((string-equal tab-code "glossary") :glossary)
+                      ((string-equal tab-code "lesson") :lesson)
+                      (t :curriculum))))
+       (the (set-slot! :academy-term-id nil))
+       (the (set-slot! :academy-tab tab))
+       (the (set-slot! :academy-open? t)))
+     nil)
+   (academy-start-lesson (id)
+     (when (br-academy-lesson id)
+       (the (set-slot! :academy-lesson-id id))
+       (the (set-slot! :academy-state (br-academy-init-lesson id)))
+       (the (set-slot! :academy-term-id nil))
+       (the (set-slot! :academy-tab :lesson))
+       (the (set-slot! :academy-open? t)))
+     nil)
+   (academy-play-card (code)
+     (let ((st (the academy-state)))
+       (when st
+         (let ((next (br-academy-step-play st code)))
+           (the (set-slot! :academy-state next))
+           (the (record-academy-completion! next)))))
+     nil)
+   (academy-pick-choice (code)
+     (let ((st (the academy-state)))
+       (when st
+         (let ((next (br-academy-step-choice st code)))
+           (the (set-slot! :academy-state next))
+           (the (record-academy-completion! next)))))
+     nil)
+   (academy-hint! ()
+     (let ((st (the academy-state)))
+       (when st
+         (the (set-slot! :academy-state (br-academy-hint st)))))
+     nil)
+   (academy-undo! ()
+     (let ((st (the academy-state)))
+       (when st
+         (the (set-slot! :academy-state (br-academy-undo st)))))
+     nil)
+   (academy-reset! ()
+     (let ((lid (the academy-lesson-id)))
+       (when (br-academy-lesson lid)
+         (the (set-slot! :academy-state (br-academy-init-lesson lid)))
+         (the (set-slot! :academy-term-id nil))))
+     nil)
+   (academy-toggle-term (term-name)
+     (the (set-slot! :academy-term-id
+                     (if (string-equal (or (the academy-term-id) "") term-name)
+                         nil
+                         term-name)))
+     nil)
+   (academy-close ()
+     (the (set-slot! :academy-open? nil))
      nil)
    (toggle-convention (code)
      (when (and (the shared) (the (act-ok?)) (the (my-seat)) (not (the (hold-for-hand?))))
@@ -1338,7 +1981,9 @@
    (table-control :type 'text-form-control :default "" :domain :string :ajax-submit-on-change? t)
    (chat-control :type 'text-form-control :default "" :domain :string)
    (import-control :type 'text-form-control :default "" :domain :string)
+   (academy-sync-control :type 'text-form-control :default "" :domain :string)
    (guide-section :type 'base-html-div :inner-html (the guide-html))
+   (academy-section :type 'base-html-div :inner-html (the academy-html))
    (table-section :type 'base-html-div :inner-html (the table-html))
    (games-section :type 'base-html-div :inner-html (the games-html))
    (beat-section :type 'base-html-div :inner-html (the beat-html))))

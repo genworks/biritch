@@ -5,8 +5,9 @@
 (asdf:defsystem #:biritch :description
  "The Gendl™ Biritch, Contract Bridge in Gendl: play against computer players or share a 4-seat table with friends."
  :author "Genworks International" :license "AGPL-3.0-or-later"
- :serial t :version "20261201" :depends-on (:prompt-lab)
+ :serial t :version "20261204" :depends-on (:prompt-lab)
  :around-compile "gendl-asdf:around-compile" :components
  ((:file "source/package") (:file "source/cards")
   (:file "source/rules") (:file "source/ai") (:file "source/table")
-  (:file "source/page") (:file "source/app")))
+  (:file "source/academy") (:file "source/page")
+  (:file "source/app")))

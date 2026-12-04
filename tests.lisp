@@ -691,6 +691,173 @@
            (check "blocked suit: a claim of 1 is accepted" (eq :ok (gdl:the-object tbl (claim! vkey 1)))))
       (setf (symbol-value delay-sym) old-delay))))
 
+(defun test-academy-lessons-and-glossary ()
+  (let ((chapters (call-br "BR-ACADEMY-CHAPTERS"))
+        (lessons (call-br "BR-ACADEMY-LESSONS"))
+        (glossary (call-br "BR-ACADEMY-GLOSSARY")))
+    (check "6 Academy chapters" (= 6 (length chapters)))
+    (check "24 Academy lessons" (= 24 (length lessons)))
+    (check "Glossary has 25+ terms" (>= (length glossary) 25))
+    (dolist (req '("Trick" "Lead" "Follow Suit" "Discard" "Trump" "Ruff" "Dummy"
+                   "Declarer" "Defender" "Book" "Bid" "Auction" "Pass" "Contract"
+                   "No-Trump (NT)" "HCP" "Fit" "Finesse" "Promotion" "Part-Score"
+                   "Game" "Slam" "Vulnerability" "Duplicate" "IMP" "Stayman" "Jacoby Transfer"))
+      (check (format nil "Glossary includes ~a" req) (not (null (call-br "BR-ACADEMY-FIND-TERM" req)))))
+    (check "Glossary search finds Stayman" (= 1 (length (call-br "BR-ACADEMY-SEARCH-GLOSSARY" "Stayman"))))
+    (check "Glossary search handles empty miss" (null (call-br "BR-ACADEMY-SEARCH-GLOSSARY" "xyzzy999")))
+    ;; Verify every lesson's schema, card uniqueness, wrong choice feedback, hint, undo, and full winning completion
+    (dolist (lesson lessons)
+      (let* ((lid (getf lesson :id))
+             (kind (getf lesson :kind)))
+        (check (format nil "Lesson ~a has goal & takeaway" lid)
+               (and (stringp (getf lesson :goal)) (plusp (length (getf lesson :goal)))
+                    (stringp (getf lesson :takeaway)) (plusp (length (getf lesson :takeaway)))))
+        (check (format nil "Lesson ~a terms exist in glossary" lid)
+               (every (lambda (tn) (call-br "BR-ACADEMY-FIND-TERM" tn)) (getf lesson :terms)))
+        (when (member kind '(:play :hybrid))
+          (let* ((hands (getf lesson :hands))
+                 (all (loop for kv in hands append (cdr kv)))
+                 (lens (mapcar (lambda (kv) (length (cdr kv))) hands)))
+            (check (format nil "Lesson ~a has 4 equal hands with unique cards" lid)
+                   (and (= 4 (length hands))
+                        (= 1 (length (remove-duplicates lens)))
+                        (= (length all) (length (remove-duplicates all :test #'equal)))))))
+        (let ((st (call-br "BR-ACADEMY-INIT-LESSON" lid))
+              (tested-wrong nil))
+          ;; Walk choice stage if present
+          (loop while (and (eq (getf st :stage) :choice) (not (getf st :complete?)))
+                for guard from 0 below 10 do
+                (let* ((step (call-br "BR-ACADEMY-CURRENT-CHOICE-STEP" st))
+                       (opts (getf step :options))
+                       (bad (find-if-not (lambda (o) (getf o :correct?)) opts))
+                       (good (find-if (lambda (o) (getf o :correct?)) opts)))
+                  (when (and bad (not tested-wrong))
+                    (let ((wst (call-br "BR-ACADEMY-STEP-CHOICE" st (getf bad :code))))
+                      (check (format nil "Lesson ~a wrong choice gives Coach feedback" lid)
+                             (and (not (getf wst :complete?))
+                                  (eq :warn (getf (getf wst :feedback) :kind))
+                                  (plusp (length (getf (getf wst :feedback) :msg)))))
+                      (let ((ust (call-br "BR-ACADEMY-UNDO" wst)))
+                        (check (format nil "Lesson ~a undo clears warning" lid) (null (getf ust :feedback))))
+                      (setf tested-wrong t)))
+                  (let ((hst (call-br "BR-ACADEMY-HINT" st)))
+                    (check (format nil "Lesson ~a choice hint non-empty" lid)
+                           (plusp (length (getf (getf hst :hint) :msg)))))
+                  (setf st (call-br "BR-ACADEMY-STEP-CHOICE" st (getf good :code)))))
+          ;; Walk play stage if present
+          (loop while (and (eq (getf st :stage) :play) (not (getf st :complete?)))
+                for guard from 0 below 20 do
+                (let* ((turn (getf st :turn))
+                       (hand (cdr (assoc turn (getf st :hands))))
+                       (done-cnt (length (getf st :completed-tricks)))
+                       (rule (call-br "BR-ACADEMY-FIND-PLAY-RULE" lesson done-cnt turn))
+                       (accept (getf rule :accept))
+                       (legal (call-br "BR-LEGAL-CARDS" hand (getf st :current-trick)))
+                       (wrong-card
+                        (or (and (getf lesson :allow-illegal-feedback?)
+                                 (find-if (lambda (c) (not (member c legal :test #'equal))) hand))
+                            (when (listp accept)
+                              (find-if (lambda (c) (not (member (call-br "BR-CARD-CODE" c) accept :test #'string-equal)))
+                                       legal))))
+                       (good-code
+                        (cond ((and (listp accept)
+                                    (find-if (lambda (c) (member (call-br "BR-PARSE-CARD" c) legal :test #'equal)) accept)))
+                              (t (call-br "BR-CARD-CODE" (first legal))))))
+                  (when (and wrong-card (not tested-wrong))
+                    (let ((wst (call-br "BR-ACADEMY-STEP-PLAY" st (call-br "BR-CARD-CODE" wrong-card))))
+                      (check (format nil "Lesson ~a wrong play gives Coach feedback" lid)
+                             (and (not (getf wst :complete?))
+                                  (eq :warn (getf (getf wst :feedback) :kind))
+                                  (plusp (length (getf (getf wst :feedback) :msg)))))
+                      (setf tested-wrong t)))
+                  (let ((hst (call-br "BR-ACADEMY-HINT" st)))
+                    (check (format nil "Lesson ~a play hint non-empty" lid)
+                           (or (null rule) (plusp (length (getf (getf hst :hint) :msg))))))
+                  (setf st (call-br "BR-ACADEMY-STEP-PLAY" st good-code))))
+          (check (format nil "Lesson ~a reaches :complete" lid) (not (null (getf st :complete?))))
+          (check (format nil "Lesson ~a tested wrong-choice path" lid) tested-wrong))))))
+
+(defun test-minibridge-and-coach ()
+  ;; N-S stronger with 5+3 Heart fit and 25+ HCP -> Game 4H; tie in N/S HCP prefers South as Declarer
+  (let* ((h-n '((:spades . 13) (:spades . 7) (:spades . 2)
+                (:hearts . 13) (:hearts . 8) (:hearts . 4)
+                (:diamonds . 14) (:diamonds . 9) (:diamonds . 5) (:diamonds . 2)
+                (:clubs . 12) (:clubs . 6) (:clubs . 3))) ; 12 HCP
+         (h-s '((:spades . 14) (:spades . 6) (:spades . 3)
+                (:hearts . 14) (:hearts . 12) (:hearts . 9) (:hearts . 5) (:hearts . 2)
+                (:diamonds . 13) (:diamonds . 4)
+                (:clubs . 11) (:clubs . 8) (:clubs . 4))) ; 14 HCP -> combined 26
+         (h-e '((:spades . 12) (:spades . 9) (:spades . 4)
+                (:hearts . 11) (:hearts . 7) (:hearts . 3)
+                (:diamonds . 12) (:diamonds . 8) (:diamonds . 6)
+                (:clubs . 14) (:clubs . 9) (:clubs . 5) (:clubs . 2))) ; 9 HCP
+         (h-w '((:spades . 11) (:spades . 10) (:spades . 8) (:spades . 5)
+                (:hearts . 10) (:hearts . 6)
+                (:diamonds . 11) (:diamonds . 10) (:diamonds . 7) (:diamonds . 3)
+                (:clubs . 13) (:clubs . 10) (:clubs . 7))) ; 5 HCP
+         (ns-deal (list (cons :north h-n) (cons :east h-e) (cons :south h-s) (cons :west h-w)))
+         (info (call-br "BR-MINIBRIDGE-ANALYZE" ns-deal)))
+    (check "MiniBridge N-S stronger detected" (eq :ns (getf info :stronger-side)))
+    (check "MiniBridge South declarer when South > North" (eq :south (getf info :declarer)))
+    (check "MiniBridge recommends :hearts for 5+3 fit" (eq :hearts (getf info :rec-strain)))
+    (check "MiniBridge recommends :game at 26 HCP" (eq :game (getf info :rec-level-kind)))
+    (check "MiniBridge level for 4H is 4" (= 4 (getf info :rec-level)))
+    ;; Tie-break on N-S when N and S have equal HCP
+    (let ((tie-info (call-br "BR-MINIBRIDGE-ANALYZE"
+                             (list (cons :north h-n) (cons :east h-w) (cons :south h-n) (cons :west h-w)))))
+      (check "MiniBridge tie-break prefers South" (eq :south (getf tie-info :declarer))))
+    ;; Live table MiniBridge workflow (N-S choose -> playing -> undo -> replay; E-W stronger auto-play)
+    (let* ((delay-sym (sym "*BR-BOT-DELAY*"))
+           (old-delay (symbol-value delay-sym))
+           (tbl (gdl:make-object (sym "BR-TABLE") :name "mb-unit-test"))
+           (vkey "mbvisitor1234567"))
+      (unwind-protect
+           (progn
+             (setf (symbol-value delay-sym) 0)
+             (gdl:the-object tbl (setup-minibridge! vkey))
+             (gdl:the-object tbl (set-slot! :generation (1+ (gdl:the-object tbl generation))))
+             (sleep 0.1)
+             (gdl:the-object tbl (apply-minibridge-deal-raw! 1 ns-deal))
+             (check "MiniBridge phase is :minibridge-choose" (eq :minibridge-choose (gdl:the-object tbl phase)))
+             (check "North visible during :minibridge-choose" (gdl:the-object tbl (hand-visible-to? :north vkey)))
+             (check "East hidden during :minibridge-choose" (not (gdl:the-object tbl (hand-visible-to? :east vkey))))
+             (check "select-minibridge-strain! updates strain"
+                    (and (eq :ok (gdl:the-object tbl (select-minibridge-strain! vkey :nt)))
+                         (eq :nt (gdl:the-object tbl minibridge-strain))))
+             ;; Stop bot thread by bumping generation right after choose if needed; here West leads so West is bot
+             (check "choose-minibridge-contract! enters :playing"
+                    (eq :ok (gdl:the-object tbl (choose-minibridge-contract! vkey :hearts :game))))
+             (gdl:the-object tbl (set-slot! :generation (1+ (gdl:the-object tbl generation))))
+             (sleep 0.1)
+             (check "MiniBridge contract set to 4H by South"
+                    (and (= 4 (getf (gdl:the-object tbl contract) :level))
+                         (eq :hearts (getf (gdl:the-object tbl contract) :strain))
+                         (eq :south (getf (gdl:the-object tbl contract) :declarer))))
+             (check "MiniBridge replay returns to :minibridge-choose"
+                    (and (eq :ok (gdl:the-object tbl (replay-hand!)))
+                         (eq :minibridge-choose (gdl:the-object tbl phase))))
+             ;; E-W stronger deal enters :playing automatically with E-W contract
+             (let ((ew-deal (list (cons :north h-e) (cons :east h-s) (cons :south h-w) (cons :west h-n))))
+               (gdl:the-object tbl (apply-minibridge-deal-raw! 2 ew-deal))
+               (gdl:the-object tbl (set-slot! :generation (1+ (gdl:the-object tbl generation))))
+               (sleep 0.1)
+               (check "MiniBridge E-W stronger skips picker straight to :playing"
+                      (eq :playing (gdl:the-object tbl phase)))
+               (check "MiniBridge E-W contract assigned to East"
+                      (and (eq :east (getf (gdl:the-object tbl contract) :declarer))
+                           (= 4 (getf (gdl:the-object tbl contract) :level))))))
+        (setf (symbol-value delay-sym) old-delay))))
+  ;; Beginner Coach plain-English helpers
+  (let ((cs (call-br "BR-COACH-CONTRACT-SUMMARY" '(:level 4 :strain :spades :declarer :south :dummy :north) 6 2))
+        (bm1 (call-br "BR-COACH-BID-MEANING" :south nil :south '(:bid 1 :nt)))
+        (bm2 (call-br "BR-COACH-BID-MEANING" :south nil :south :pass)))
+    (check "Coach contract summary decodes 4S = 10 tricks"
+           (and (not (null (search "Win 10 of 13 tricks" (getf cs :label))))
+                (not (null (search "Need 4 more of 10" (getf cs :progress))))))
+    (check "Coach bid meaning explains 1NT + trick target"
+           (and (not (null (search "15" bm1))) (not (null (search "7 of 13" bm1)))))
+    (check "Coach bid meaning explains Pass" (not (null (search "Pass" bm2))))))
+
 (defun run-all ()
   (ensure-biritch-loaded)
   (setf *pass-count* 0 *fail-count* 0 *failures* nil)
@@ -711,6 +878,8 @@
   (test-dd-solver-exact)
   (test-conventions)
   (test-imp-match-and-pbn-lin)
+  (test-academy-lessons-and-glossary)
+  (test-minibridge-and-coach)
   (list :passed *pass-count*
         :failed *fail-count*
         :ok (zerop *fail-count*)
