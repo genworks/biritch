@@ -175,20 +175,26 @@
            (eq :north (call-br "BR-TRICK-WINNER" plays :diamonds)))))
 
 (defun test-simulated-deals ()
+  ;; The 24 deals are random, so how many are passed out varies from run
+  ;; to run.  Each board is one check whichever way it ends, so the
+  ;; number of checks does not move with the cards.
   (let ((scored-count 0)
         (passed-count 0))
     (loop for b from 1 to 24 do
-          (let ((res (call-br "BR-SIMULATE-DEAL" :board-no b)))
-            (case (getf res :status)
-              (:passed-out
-               (incf passed-count)
-               (check "passed-out has 4 calls" (= 4 (length (getf res :calls)))))
-              (:scored
-               (incf scored-count)
-               (check "13 tricks played" (= 13 (length (getf res :tricks))))
-               (check "ns+ew tricks = 13" (= 13 (+ (getf res :ns-tricks) (getf res :ew-tricks))))
-               (check "integer declarer score" (integerp (getf (getf res :result) :declarer-score))))
-              (t (check "valid simulation status" nil)))))
+          (let* ((res (call-br "BR-SIMULATE-DEAL" :board-no b))
+                 (status (getf res :status)))
+            (case status
+              (:passed-out (incf passed-count))
+              (:scored (incf scored-count)))
+            (check (format nil "board ~d: ~(~a~), and consistent" b status)
+                   (case status
+                     ;; passed out: four passes and nothing more
+                     (:passed-out (= 4 (length (getf res :calls))))
+                     ;; played: 13 tricks, shared out, and a whole-number score
+                     (:scored (and (= 13 (length (getf res :tricks)))
+                                   (= 13 (+ (getf res :ns-tricks) (getf res :ew-tricks)))
+                                   (integerp (getf (getf res :result) :declarer-score))))
+                     (t nil)))))
     (check "24 deals completed" (= 24 (+ scored-count passed-count)))
     (check "at least 15 deals reached a contract" (>= scored-count 15))))
 
