@@ -12,8 +12,7 @@
 ;;;;   1. start Gendl, load Quicklisp, load :prompt-lab from DEMOS_DIR (and MONOCLE_DIR);
 ;;;;   2. load :biritch via ASDF from generated biritch.asd (zero warnings allowed);
 ;;;;   3. publish /biritch and fetch it over HTTP from the local server;
-;;;;   4. build the Prompt Lab handover via build/handover.lisp and verify admission
-;;;;      with admit.lisp (:admitted t :warnings nil), plus run tests.lisp.
+;;;;   4. run tests.lisp (the Prompt Lab handover is no longer made here).
 
 (in-package :gdl-user)
 
@@ -87,19 +86,9 @@
                (error "the page (~a characters) has no ~s" (length body) mark)))
            t)))
 
-(defparameter *handover* "/tmp/biritch-handover.lisp")
-
-(step! "the handover: made and admitted"
-       (lambda ()
-         (load (merge-pathnames "build/handover.lisp" *biritch-dir*))
-         (uiop:symbol-call :biritch-build :write-handover *handover* :root *biritch-dir*
-                           :commit (or (uiop:getenv "CI_COMMIT_SHA") "local"))
-         (load (merge-pathnames "admit.lisp" *biritch-dir*))
-         (let ((r (uiop:symbol-call :biritch-admit :check *handover*)))
-           (format t "~&      ~s~%" r)
-           (unless (and (getf r :admitted) (null (getf r :warnings)))
-             (error "not admitted cleanly: ~s" r))
-           t)))
+;; The Prompt Lab handover file (build/handover.lisp, admit.lisp) is no
+;; longer made here: nothing deploys it since Bridge moved to the Games
+;; Room.  It can still be made and checked by hand.
 
 (step! "the test suite"
        (lambda ()
