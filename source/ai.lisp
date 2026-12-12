@@ -72,32 +72,33 @@
   (count-if (lambda (c) (and (eq (br-card-suit c) suit) (>= (br-card-rank c) 11))) hand))
 
 ;;; A void in No-Trump is a hole: the opponents hold that suit and, once they get the
-;;; lead, run it with nothing to stop them.  So on the paths below that would bid
-;;; No-Trump without asking about shape, a hand with a void bids a suit instead.
+;;; lead, run it with nothing to stop them.  So where the bidding would reach 3NT
+;;; without asking about shape and the hand has a major to play in, a hand with a
+;;; void bids game in the major instead.
 
 (defvar *br-no-nt-with-void* t
-  "When true, a hand with a void bids a suit where the bidding would otherwise reach
-No-Trump without looking at shape.  The Hint binds it to nil to see what it changed.")
+  "When true, a hand with a void bids game in a major where the bidding would otherwise
+reach 3NT without looking at shape.  The Hint binds it to nil to see what it changed.")
 
 (defun br-void-suits (hand)
   "The suits HAND holds no cards in."
   (remove-if-not (lambda (s) (zerop (br-suit-len hand s))) *br-suits*))
 
 (defun br-void-instead-of-nt (hand nt-bid &key shown prefer)
-  "NT-BID, unless HAND is void in a suit partner has not shown (SHOWN, a list of
-suits); then a suit bid in its place.  The suit is PREFER, or else HAND's longest
-suit: a hand with a void always has five or more cards somewhere.  A major is bid at
-game when NT-BID was a game bid, and anything else at the 3-level."
+  "NT-BID, unless it is 3NT and HAND, void in a suit partner has not shown (SHOWN, a
+list of suits), has a major to play in instead: then 4 of that major.  The major is
+PREFER when HAND holds five or more cards in it, or else HAND's longest suit.  When
+that suit is a minor, 3NT stands: 3 of a minor is only a partscore, and no bid of
+partner's answers it."
   (let ((void (and *br-no-nt-with-void*
-                   (br-bid-p nt-bid)
-                   (eq (br-bid-strain nt-bid) :nt)
-                   (find-if (lambda (s) (not (member s shown))) (br-void-suits hand)))))
-    (if (null void)
-        nt-bid
-        (let ((suit (or prefer (br-longest-suit hand))))
-          (list :bid
-                (if (and (>= (br-bid-level nt-bid) 3) (member suit '(:hearts :spades))) 4 3)
-                suit)))))
+                   (equal nt-bid '(:bid 3 :nt))
+                   (find-if (lambda (s) (not (member s shown))) (br-void-suits hand))))
+        (suit (if (and prefer (>= (br-suit-len hand prefer) 5))
+                  prefer
+                  (br-longest-suit hand))))
+    (if (and void (member suit '(:hearts :spades)))
+        (list :bid 4 suit)
+        nt-bid)))
 
 (defparameter *br-default-conventions*
   '(:weak-twos t
@@ -223,9 +224,9 @@ game when NT-BID was a game bid, and anything else at the 3-level."
              ((>= hcp 18) '(:bid 6 :nt))
              ((>= hcp 16) '(:bid 4 :nt))
              ((>= hcp 10)
-              (if (or (>= ns 4) (>= nh 4)) '(:bid 2 :clubs) (br-void-instead-of-nt hand '(:bid 3 :nt))))
+              (if (or (>= ns 4) (>= nh 4)) '(:bid 2 :clubs) '(:bid 3 :nt)))
              ((>= hcp 8)
-              (if (or (>= ns 4) (>= nh 4)) '(:bid 2 :clubs) (br-void-instead-of-nt hand '(:bid 2 :nt))))
+              (if (or (>= ns 4) (>= nh 4)) '(:bid 2 :clubs) '(:bid 2 :nt)))
              (t :pass)))
       ;; Responding to 2NT (20-21)
       ((and (= plvl 2) (eq pst :nt))
@@ -234,7 +235,7 @@ game when NT-BID was a game bid, and anything else at the 3-level."
              ((>= hcp 5)
               (cond ((>= ns 5) '(:bid 4 :spades))
                     ((>= nh 5) '(:bid 4 :hearts))
-                    (t (br-void-instead-of-nt hand '(:bid 3 :nt)))))
+                    (t '(:bid 3 :nt))))
              (t :pass)))
       ;; Responding to 1H or 1S
       ((and (= plvl 1) (member pst '(:hearts :spades)))
@@ -354,7 +355,7 @@ game when NT-BID was a game bid, and anything else at the 3-level."
               (len (br-suit-len hand suit)))
          (cond ((>= hcp 16) '(:bid 4 :nt))
                ((>= hcp 10) (if (>= len 6) (list :bid 4 suit) (br-void-instead-of-nt hand '(:bid 3 :nt) :prefer suit)))
-               ((>= hcp 8) (if (>= len 6) (list :bid 3 suit) (br-void-instead-of-nt hand '(:bid 2 :nt) :prefer suit)))
+               ((>= hcp 8) (if (>= len 6) (list :bid 3 suit) '(:bid 2 :nt)))
                (t :pass))))
       ;; Opener follow-up after responder's 2NT/3NT following a Jacoby Transfer
       ((and (equal my-first '(:bid 1 :nt))
@@ -378,12 +379,11 @@ game when NT-BID was a game bid, and anything else at the 3-level."
       ((and (equal my-first '(:bid 2 :clubs))
             (equal (first partner-bids) '(:bid 1 :nt))
             p-last)
-       (let* ((pst (br-bid-strain p-last))
-              (shown (and (member pst '(:hearts :spades)) (list pst))))
+       (let ((pst (br-bid-strain p-last)))
          (cond ((and (member pst '(:hearts :spades)) (>= (br-suit-len hand pst) 4))
                 (if (>= hcp 10) (list :bid 4 pst) (list :bid 3 pst)))
-               ((>= hcp 10) (br-void-instead-of-nt hand '(:bid 3 :nt) :shown shown))
-               (t (br-void-instead-of-nt hand '(:bid 2 :nt) :shown shown)))))
+               ((>= hcp 10) '(:bid 3 :nt))
+               (t '(:bid 2 :nt)))))
       ;; Strong 2C opener rebid
       ((equal my-first '(:bid 2 :clubs))
        (let ((s (br-longest-suit hand)))

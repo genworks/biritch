@@ -347,40 +347,36 @@
   (loop for (suit . ranks) in suits append (mapcar (lambda (r) (cons suit r)) ranks)))
 
 (defun test-no-nt-with-void ()
-  ;; On the paths that bid No-Trump without looking at shape, a hand with a void bids
-  ;; its suit instead, and the Hint's reason names the void.  Each deal is first bid
-  ;; with the void rule off, which shows it is on the path it is meant to test.
+  ;; Where the bidding would reach 3NT without looking at shape, a hand with a void
+  ;; and a major to play in bids game in the major, and the Hint's reason names the
+  ;; void.  Every other No-Trump bid stays as it was: a hand whose long suit is a
+  ;; minor, an invitational 2NT, a void in a suit partner has bid, a hand with no void.
+  ;; Each deal is first bid with the void rule off, which shows the path it is on.
   (let ((rule (sym "*BR-NO-NT-WITH-VOID*"))
-        (over-1nt '((:north . (:bid 1 :nt)) (:east . :pass))))
+        (over-1nt '((:north . (:bid 1 :nt)) (:east . :pass)))
+        ;; East's 2H is natural, over South's 1C, but West bids 2S as if it were a
+        ;; transfer, so East's next bid takes spades for East's suit.
+        (natural-2h '((:south . (:bid 1 :clubs)) (:west . (:bid 1 :nt)) (:north . :pass)
+                      (:east . (:bid 2 :hearts)) (:south . :pass) (:west . (:bid 2 :spades))
+                      (:north . :pass))))
     (flet ((plain (hand dealer calls seat)
              (progv (list rule) (list nil)
                (call-br "BR-AI-CHOOSE-BID" hand dealer calls seat))))
       ;; (what hand dealer calls seat no-trump-bid suit-bid void)
       (loop for (what hand dealer calls seat nt want void) in
             (list
-             (list "1NT response, 10+ HCP"
-                   (hand-of '(:spades 13 8 3) '(:hearts) '(:diamonds 14 12 7 5 4) '(:clubs 13 11 9 6 2))
-                   :north over-1nt :south '(:bid 3 :nt) '(:bid 3 :diamonds) "hearts")
-             (list "1NT response, 8-9 HCP"
-                   (hand-of '(:spades 12 8 3) '(:hearts) '(:diamonds 13 11 7 5 4) '(:clubs 12 9 6 5 2))
-                   :north over-1nt :south '(:bid 2 :nt) '(:bid 3 :diamonds) "hearts")
-             (list "2NT response"
-                   (hand-of '(:spades 11 7 4 2) '(:hearts 9 6 3) '(:diamonds) '(:clubs 13 12 8 7 5 3))
-                   :north '((:north . (:bid 2 :nt)) (:east . :pass)) :south '(:bid 3 :nt) '(:bid 3 :clubs) "diamonds")
              (list "after a Jacoby transfer, five hearts"
                    (hand-of '(:spades) '(:hearts 14 11 8 6 3) '(:diamonds 13 12 7 4) '(:clubs 12 9 5 3))
                    :north (append over-1nt '((:south . (:bid 2 :diamonds)) (:west . :pass)
                                              (:north . (:bid 2 :hearts)) (:east . :pass)))
                    :south '(:bid 3 :nt) '(:bid 4 :hearts) "spades")
-             (list "after Stayman finds no major"
-                   (hand-of '(:spades 13 11 7 3) '(:hearts) '(:diamonds 12 8 4) '(:clubs 14 12 9 6 5 2))
-                   :north (append over-1nt '((:south . (:bid 2 :clubs)) (:west . :pass)
-                                             (:north . (:bid 2 :diamonds)) (:east . :pass)))
-                   :south '(:bid 3 :nt) '(:bid 3 :clubs) "hearts")
              (list "opener accepting a 2NT invitation"
                    (hand-of '(:spades 14 13 9 6 4) '(:hearts) '(:diamonds 13 12 7) '(:clubs 14 11 8 5 2))
                    :north '((:north . (:bid 1 :spades)) (:east . :pass) (:south . (:bid 2 :nt)) (:west . :pass))
-                   :north '(:bid 3 :nt) '(:bid 4 :spades) "hearts"))
+                   :north '(:bid 3 :nt) '(:bid 4 :spades) "hearts")
+             (list "a natural 2H taken for a transfer, three spades and six hearts"
+                   (hand-of '(:spades 13 8 3) '(:hearts 14 12 9 6 3 2) '(:diamonds 13 11 7 4) '(:clubs))
+                   :south natural-2h :east '(:bid 3 :nt) '(:bid 4 :hearts) "clubs"))
             do (let ((bid (call-br "BR-AI-CHOOSE-BID" hand dealer calls seat))
                      (hint (call-br "BR-AI-HINT-BID" hand dealer calls seat)))
                  (check (format nil "void deal (~a) has 13 cards" what) (= 13 (length hand)))
@@ -392,22 +388,44 @@
                  (check (format nil "~a: the Hint suggests the same bid" what) (equal bid (getf hint :bid)))
                  (check (format nil "~a: the Hint's reason names the void" what)
                         (search (format nil "void in ~a" void) (getf hint :reason)))))
-      ;; No-Trump stays where it is safe: partner has shown the suit, or there is no void.
-      (loop for (what hand calls) in
+      (loop for (what hand dealer calls seat nt) in
             (list
-             (list "Stayman reply 2S shows the void suit"
-                   (hand-of '(:spades) '(:hearts 13 11 7 3) '(:diamonds 12 8 4) '(:clubs 14 12 9 6 5 2))
-                   (append over-1nt '((:south . (:bid 2 :clubs)) (:west . :pass)
-                                      (:north . (:bid 2 :spades)) (:east . :pass))))
+             (list "1NT response with 10+ HCP, void hearts, long minors"
+                   (hand-of '(:spades 13 8 3) '(:hearts) '(:diamonds 14 12 7 5 4) '(:clubs 13 11 9 6 2))
+                   :north over-1nt :south '(:bid 3 :nt))
+             (list "1NT response with 8-9 HCP, void hearts, long minors"
+                   (hand-of '(:spades 12 8 3) '(:hearts) '(:diamonds 13 11 7 5 4) '(:clubs 12 9 6 5 2))
+                   :north over-1nt :south '(:bid 2 :nt))
+             (list "2NT response, void diamonds, six clubs"
+                   (hand-of '(:spades 11 7 4 2) '(:hearts 9 6 3) '(:diamonds) '(:clubs 13 12 8 7 5 3))
+                   :north '((:north . (:bid 2 :nt)) (:east . :pass)) :south '(:bid 3 :nt))
+             (list "Stayman finds no major, void hearts, six clubs"
+                   (hand-of '(:spades 13 11 7 3) '(:hearts) '(:diamonds 12 8 4) '(:clubs 14 12 9 6 5 2))
+                   :north (append over-1nt '((:south . (:bid 2 :clubs)) (:west . :pass)
+                                             (:north . (:bid 2 :diamonds)) (:east . :pass)))
+                   :south '(:bid 3 :nt))
+             (list "after a Jacoby transfer with 8 HCP, the 2NT invitation"
+                   (hand-of '(:spades) '(:hearts 14 11 8 6 3) '(:diamonds 12 9 7 4) '(:clubs 11 9 5 3))
+                   :north (append over-1nt '((:south . (:bid 2 :diamonds)) (:west . :pass)
+                                             (:north . (:bid 2 :hearts)) (:east . :pass)))
+                   :south '(:bid 2 :nt))
+             (list "a natural 2H taken for a transfer, three spades and six diamonds"
+                   (hand-of '(:spades 13 8 3) '(:hearts 14 12 9 6) '(:diamonds 13 11 7 4 3 2) '(:clubs))
+                   :south natural-2h :east '(:bid 3 :nt))
+             (list "accepting a 2NT invitation, void in the suit partner opened"
+                   (hand-of '(:spades 14 13 11 6 4 2) '(:hearts) '(:diamonds 13 12 7) '(:clubs 14 11 8 5))
+                   :north '((:north . (:bid 1 :hearts)) (:east . :pass) (:south . (:bid 1 :spades))
+                            (:west . :pass) (:north . (:bid 2 :nt)) (:east . :pass))
+                   :south '(:bid 3 :nt))
              (list "no void"
                    (hand-of '(:spades 13 8 3) '(:hearts 12 7 2) '(:diamonds 14 9 5 4) '(:clubs 11 6 5))
-                   over-1nt))
-            do (let ((bid (call-br "BR-AI-CHOOSE-BID" hand :north calls :south))
-                     (hint (call-br "BR-AI-HINT-BID" hand :north calls :south)))
+                   :north over-1nt :south '(:bid 3 :nt)))
+            do (let ((bid (call-br "BR-AI-CHOOSE-BID" hand dealer calls seat))
+                     (hint (call-br "BR-AI-HINT-BID" hand dealer calls seat)))
                  (check (format nil "control deal (~a) has 13 cards" what) (= 13 (length hand)))
-                 (check (format nil "~a: without the void rule the bid is 3NT" what)
-                        (equal '(:bid 3 :nt) (plain hand :north calls :south)))
-                 (check (format nil "~a: the bid stays 3NT" what) (equal '(:bid 3 :nt) bid))
+                 (check (format nil "~a: without the void rule the bid is ~s" what nt)
+                        (equal nt (plain hand dealer calls seat)))
+                 (check (format nil "~a: the bid stays ~s" what nt) (equal nt bid))
                  (check (format nil "~a: the Hint's reason does not speak of a void" what)
                         (not (search "void" (getf hint :reason)))))))))
 
