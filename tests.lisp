@@ -342,6 +342,75 @@
     (check "5H reply explained as 2 Aces"
            (not (null (search "2 Aces" (call-br "BR-EXPLAIN-BID" (append calls-bw (list (cons :south reply2))) 6)))))))
 
+(defun hand-of (&rest suits)
+  "A hand from lists (SUIT RANK ...)."
+  (loop for (suit . ranks) in suits append (mapcar (lambda (r) (cons suit r)) ranks)))
+
+(defun test-no-nt-with-void ()
+  ;; On the paths that bid No-Trump without looking at shape, a hand with a void bids
+  ;; its suit instead, and the Hint's reason names the void.  Each deal is first bid
+  ;; with the void rule off, which shows it is on the path it is meant to test.
+  (let ((rule (sym "*BR-NO-NT-WITH-VOID*"))
+        (over-1nt '((:north . (:bid 1 :nt)) (:east . :pass))))
+    (flet ((plain (hand dealer calls seat)
+             (progv (list rule) (list nil)
+               (call-br "BR-AI-CHOOSE-BID" hand dealer calls seat))))
+      ;; (what hand dealer calls seat no-trump-bid suit-bid void)
+      (loop for (what hand dealer calls seat nt want void) in
+            (list
+             (list "1NT response, 10+ HCP"
+                   (hand-of '(:spades 13 8 3) '(:hearts) '(:diamonds 14 12 7 5 4) '(:clubs 13 11 9 6 2))
+                   :north over-1nt :south '(:bid 3 :nt) '(:bid 3 :diamonds) "hearts")
+             (list "1NT response, 8-9 HCP"
+                   (hand-of '(:spades 12 8 3) '(:hearts) '(:diamonds 13 11 7 5 4) '(:clubs 12 9 6 5 2))
+                   :north over-1nt :south '(:bid 2 :nt) '(:bid 3 :diamonds) "hearts")
+             (list "2NT response"
+                   (hand-of '(:spades 11 7 4 2) '(:hearts 9 6 3) '(:diamonds) '(:clubs 13 12 8 7 5 3))
+                   :north '((:north . (:bid 2 :nt)) (:east . :pass)) :south '(:bid 3 :nt) '(:bid 3 :clubs) "diamonds")
+             (list "after a Jacoby transfer, five hearts"
+                   (hand-of '(:spades) '(:hearts 14 11 8 6 3) '(:diamonds 13 12 7 4) '(:clubs 12 9 5 3))
+                   :north (append over-1nt '((:south . (:bid 2 :diamonds)) (:west . :pass)
+                                             (:north . (:bid 2 :hearts)) (:east . :pass)))
+                   :south '(:bid 3 :nt) '(:bid 4 :hearts) "spades")
+             (list "after Stayman finds no major"
+                   (hand-of '(:spades 13 11 7 3) '(:hearts) '(:diamonds 12 8 4) '(:clubs 14 12 9 6 5 2))
+                   :north (append over-1nt '((:south . (:bid 2 :clubs)) (:west . :pass)
+                                             (:north . (:bid 2 :diamonds)) (:east . :pass)))
+                   :south '(:bid 3 :nt) '(:bid 3 :clubs) "hearts")
+             (list "opener accepting a 2NT invitation"
+                   (hand-of '(:spades 14 13 9 6 4) '(:hearts) '(:diamonds 13 12 7) '(:clubs 14 11 8 5 2))
+                   :north '((:north . (:bid 1 :spades)) (:east . :pass) (:south . (:bid 2 :nt)) (:west . :pass))
+                   :north '(:bid 3 :nt) '(:bid 4 :spades) "hearts"))
+            do (let ((bid (call-br "BR-AI-CHOOSE-BID" hand dealer calls seat))
+                     (hint (call-br "BR-AI-HINT-BID" hand dealer calls seat)))
+                 (check (format nil "void deal (~a) has 13 cards" what) (= 13 (length hand)))
+                 (check (format nil "~a: without the void rule the bid is ~s" what nt)
+                        (equal nt (plain hand dealer calls seat)))
+                 (check (format nil "~a: with a void the bid is ~s" what want) (equal want bid))
+                 (check (format nil "~a: the suit bid is legal" what)
+                        (call-br "BR-LEGAL-BID?" dealer calls seat bid))
+                 (check (format nil "~a: the Hint suggests the same bid" what) (equal bid (getf hint :bid)))
+                 (check (format nil "~a: the Hint's reason names the void" what)
+                        (search (format nil "void in ~a" void) (getf hint :reason)))))
+      ;; No-Trump stays where it is safe: partner has shown the suit, or there is no void.
+      (loop for (what hand calls) in
+            (list
+             (list "Stayman reply 2S shows the void suit"
+                   (hand-of '(:spades) '(:hearts 13 11 7 3) '(:diamonds 12 8 4) '(:clubs 14 12 9 6 5 2))
+                   (append over-1nt '((:south . (:bid 2 :clubs)) (:west . :pass)
+                                      (:north . (:bid 2 :spades)) (:east . :pass))))
+             (list "no void"
+                   (hand-of '(:spades 13 8 3) '(:hearts 12 7 2) '(:diamonds 14 9 5 4) '(:clubs 11 6 5))
+                   over-1nt))
+            do (let ((bid (call-br "BR-AI-CHOOSE-BID" hand :north calls :south))
+                     (hint (call-br "BR-AI-HINT-BID" hand :north calls :south)))
+                 (check (format nil "control deal (~a) has 13 cards" what) (= 13 (length hand)))
+                 (check (format nil "~a: without the void rule the bid is 3NT" what)
+                        (equal '(:bid 3 :nt) (plain hand :north calls :south)))
+                 (check (format nil "~a: the bid stays 3NT" what) (equal '(:bid 3 :nt) bid))
+                 (check (format nil "~a: the Hint's reason does not speak of a void" what)
+                        (not (search "void" (getf hint :reason)))))))))
+
 (defun test-claim-and-four-hand-review ()
   ;; Sure-tricks analyzer
   (let* ((hands-sure (list (cons :south (list (cons :spades 14) (cons :spades 13) (cons :hearts 14)))
@@ -1053,6 +1122,7 @@ hand that will be dummy: void 5, singleton 3, doubleton 1 with four or more trum
   (test-beginner-hints)
   (test-undo-takeback)
   (test-jacoby-blackwood-and-explanations)
+  (test-no-nt-with-void)
   (test-claim-and-four-hand-review)
   (test-rubber-bridge-scoring)
   (test-lookahead-speed-and-chat-xss)

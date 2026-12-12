@@ -71,6 +71,34 @@
 (defun br-top-honors-count (hand suit)
   (count-if (lambda (c) (and (eq (br-card-suit c) suit) (>= (br-card-rank c) 11))) hand))
 
+;;; A void in No-Trump is a hole: the opponents hold that suit and, once they get the
+;;; lead, run it with nothing to stop them.  So on the paths below that would bid
+;;; No-Trump without asking about shape, a hand with a void bids a suit instead.
+
+(defvar *br-no-nt-with-void* t
+  "When true, a hand with a void bids a suit where the bidding would otherwise reach
+No-Trump without looking at shape.  The Hint binds it to nil to see what it changed.")
+
+(defun br-void-suits (hand)
+  "The suits HAND holds no cards in."
+  (remove-if-not (lambda (s) (zerop (br-suit-len hand s))) *br-suits*))
+
+(defun br-void-instead-of-nt (hand nt-bid &key shown prefer)
+  "NT-BID, unless HAND is void in a suit partner has not shown (SHOWN, a list of
+suits); then a suit bid in its place.  The suit is PREFER, or else HAND's longest
+suit: a hand with a void always has five or more cards somewhere.  A major is bid at
+game when NT-BID was a game bid, and anything else at the 3-level."
+  (let ((void (and *br-no-nt-with-void*
+                   (br-bid-p nt-bid)
+                   (eq (br-bid-strain nt-bid) :nt)
+                   (find-if (lambda (s) (not (member s shown))) (br-void-suits hand)))))
+    (if (null void)
+        nt-bid
+        (let ((suit (or prefer (br-longest-suit hand))))
+          (list :bid
+                (if (and (>= (br-bid-level nt-bid) 3) (member suit '(:hearts :spades))) 4 3)
+                suit)))))
+
 (defparameter *br-default-conventions*
   '(:weak-twos t
     :takeout-neg-doubles t
@@ -195,9 +223,9 @@
              ((>= hcp 18) '(:bid 6 :nt))
              ((>= hcp 16) '(:bid 4 :nt))
              ((>= hcp 10)
-              (if (or (>= ns 4) (>= nh 4)) '(:bid 2 :clubs) '(:bid 3 :nt)))
+              (if (or (>= ns 4) (>= nh 4)) '(:bid 2 :clubs) (br-void-instead-of-nt hand '(:bid 3 :nt))))
              ((>= hcp 8)
-              (if (or (>= ns 4) (>= nh 4)) '(:bid 2 :clubs) '(:bid 2 :nt)))
+              (if (or (>= ns 4) (>= nh 4)) '(:bid 2 :clubs) (br-void-instead-of-nt hand '(:bid 2 :nt))))
              (t :pass)))
       ;; Responding to 2NT (20-21)
       ((and (= plvl 2) (eq pst :nt))
@@ -206,7 +234,7 @@
              ((>= hcp 5)
               (cond ((>= ns 5) '(:bid 4 :spades))
                     ((>= nh 5) '(:bid 4 :hearts))
-                    (t '(:bid 3 :nt))))
+                    (t (br-void-instead-of-nt hand '(:bid 3 :nt)))))
              (t :pass)))
       ;; Responding to 1H or 1S
       ((and (= plvl 1) (member pst '(:hearts :spades)))
@@ -325,8 +353,8 @@
        (let* ((suit (br-bid-strain p-last))
               (len (br-suit-len hand suit)))
          (cond ((>= hcp 16) '(:bid 4 :nt))
-               ((>= hcp 10) (if (>= len 6) (list :bid 4 suit) '(:bid 3 :nt)))
-               ((>= hcp 8) (if (>= len 6) (list :bid 3 suit) '(:bid 2 :nt)))
+               ((>= hcp 10) (if (>= len 6) (list :bid 4 suit) (br-void-instead-of-nt hand '(:bid 3 :nt) :prefer suit)))
+               ((>= hcp 8) (if (>= len 6) (list :bid 3 suit) (br-void-instead-of-nt hand '(:bid 2 :nt) :prefer suit)))
                (t :pass))))
       ;; Opener follow-up after responder's 2NT/3NT following a Jacoby Transfer
       ((and (equal my-first '(:bid 1 :nt))
@@ -350,11 +378,12 @@
       ((and (equal my-first '(:bid 2 :clubs))
             (equal (first partner-bids) '(:bid 1 :nt))
             p-last)
-       (let ((pst (br-bid-strain p-last)))
+       (let* ((pst (br-bid-strain p-last))
+              (shown (and (member pst '(:hearts :spades)) (list pst))))
          (cond ((and (member pst '(:hearts :spades)) (>= (br-suit-len hand pst) 4))
                 (if (>= hcp 10) (list :bid 4 pst) (list :bid 3 pst)))
-               ((>= hcp 10) '(:bid 3 :nt))
-               (t '(:bid 2 :nt)))))
+               ((>= hcp 10) (br-void-instead-of-nt hand '(:bid 3 :nt) :shown shown))
+               (t (br-void-instead-of-nt hand '(:bid 2 :nt) :shown shown)))))
       ;; Strong 2C opener rebid
       ((equal my-first '(:bid 2 :clubs))
        (let ((s (br-longest-suit hand)))
@@ -363,7 +392,11 @@
                (t '(:bid 2 :nt)))))
       ;; Partner invited with 2NT or 3M
       ((and p-last (equal p-last '(:bid 2 :nt)))
-       (if (>= hcp 15) '(:bid 3 :nt) :pass))
+       (if (>= hcp 15)
+           (br-void-instead-of-nt hand '(:bid 3 :nt)
+                                  :shown (remove-if-not (lambda (s) (member s *br-suits*))
+                                                        (mapcar #'br-bid-strain partner-bids)))
+           :pass))
       ((and p-last (= (br-bid-level p-last) 3) (member (br-bid-strain p-last) '(:hearts :spades)))
        (if (>= tp 15) (list :bid 4 (br-bid-strain p-last)) :pass))
       ;; Partner raised our major to 2M
@@ -856,6 +889,8 @@
 (defun br-ai-hint-bid (hand dealer calls seat &optional conv)
   "Return plist (:bid BID :code CODE :label LABEL :reason STRING) explaining why."
   (let* ((bid (br-ai-choose-bid hand dealer calls seat conv))
+         ;; what the bidding would say with no thought for a void
+         (plain (let ((*br-no-nt-with-void* nil)) (br-ai-choose-bid hand dealer calls seat conv)))
          (hcp (br-hand-hcp hand))
          (tp (+ hcp (br-length-pts hand)))
          (bal (br-balanced-p hand))
@@ -871,6 +906,16 @@
          (label (br-bid-label bid))
          (reason
           (cond
+            ;; 0. A void turned No-Trump into a suit bid
+            ((and (br-bid-p plain) (eq (br-bid-strain plain) :nt)
+                  (br-bid-p bid) (member (br-bid-strain bid) *br-suits*))
+             (let* ((p-suits (remove-if-not (lambda (s) (member s *br-suits*)) (mapcar #'br-bid-strain p-bids)))
+                    (voids (or (remove-if (lambda (s) (member s p-suits)) (br-void-suits hand))
+                               (br-void-suits hand)))
+                    (s (br-bid-strain bid)))
+               (format nil "With ~d HCP you might bid ~a, but you're void in ~{~a~^ and ~}: in No-Trump the opponents could run them, so bid your suit — ~a with your ~d ~a."
+                       hcp (br-bid-label plain) (mapcar #'br-suit-word voids)
+                       label (br-suit-len hand s) (br-suit-word s))))
             ;; 1. Opening bid
             ((null lc)
              (cond
