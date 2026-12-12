@@ -469,16 +469,28 @@
                      (ps:chain osc (start now))
                      (ps:chain osc (stop (+ now 0.045)))))))))
           (:catch (x) nil))))
-     (defun read-ac-done ()
-       (let ((raw (safe-get local-storage "biritch-academy-v1")))
-         (if (and raw (> (ps:@ raw length) 0))
-             (ps:try
-              (let ((arr (ps:chain -j-s-o-n (parse raw))))
-                (if (ps:chain -array (is-array arr)) arr (ps:array)))
-              (:catch (x) (ps:array)))
-             (ps:array))))
+     (defun parse-ac-done (raw)
+       (if (and raw (> (ps:@ raw length) 0))
+           (ps:try
+            (let ((arr (ps:chain -j-s-o-n (parse raw))))
+              (if (ps:chain -array (is-array arr)) arr (ps:array)))
+            (:catch (x) (ps:array)))
+           (ps:array)))
      (defun write-ac-done (arr)
-       (safe-set local-storage "biritch-academy-v1" (ps:chain -j-s-o-n (stringify arr))))
+       (safe-set local-storage "biritch-academy-v2" (ps:chain -j-s-o-n (stringify arr))))
+     ;; The finished lessons' ids live under the v2 key.  A browser that has only the
+     ;; v1 key (kept before lesson 4.3 was added) has its list carried over once, each
+     ;; id renamed by ac-conf.renames; the v1 key itself is left as it was.
+     (defun read-ac-done ()
+       (let ((raw (safe-get local-storage "biritch-academy-v2")))
+         (if (and raw (> (ps:@ raw length) 0))
+             (parse-ac-done raw)
+             (let* ((renames (or (ps:@ ac-conf renames) (ps:create)))
+                    (arr (ps:chain (parse-ac-done (safe-get local-storage "biritch-academy-v1"))
+                                   (map (lambda (id)
+                                          (if (ps:chain renames (has-own-property id)) (aref renames id) id))))))
+               (when (> (ps:@ arr length) 0) (write-ac-done arr))
+               arr))))
      (defun sync-academy-progress ()
        (let* ((arr (read-ac-done))
               (ac-el (ps:chain document (query-selector "[data-br-academy-completed]")))
@@ -495,9 +507,10 @@
            (when sync-inp
              (setf (ps:@ sync-inp value) (ps:chain arr (join ",")))))
          (let* ((done-count (ps:@ arr length))
-                (pct (ps:chain -math (round (* 100 (/ done-count 24)))))
-                (lbl (+ done-count " / 24 Completed"))
-                (hlbl (+ done-count " / 24 lessons")))
+                (total (or (ps:@ ac-conf total) 1))
+                (pct (ps:chain -math (round (* 100 (/ done-count total)))))
+                (lbl (+ done-count " / " total " Completed"))
+                (hlbl (+ done-count " / " total " lessons")))
            (ps:chain document (query-selector-all ".br-ac-progress-count")
                      (for-each (lambda (el) (unless (eql (ps:@ el text-content) lbl) (setf (ps:@ el text-content) lbl)))))
            (ps:chain document (query-selector-all ".br-hero-ac-progress")
@@ -738,8 +751,10 @@ function poll(){var event=ev();~a}
 function arrive(){var event=ev();~a}
 function arriveLink(){var event=ev();~a}
 var ids={key:'~a',act:'~a',name:'~a',table:'~a',acsync:'~a'};
+var acConf=~a;
 ~a
-})();" poll-call arrive-call link-call key-id act-id name-id table-id (or acsync-id "") *br-page-body-js*))
+})();" poll-call arrive-call link-call key-id act-id name-id table-id (or acsync-id "")
+          (br-academy-progress-js) *br-page-body-js*))
 
 ;;; ---------------- HTML Rendering Helpers ----------------
 
@@ -845,7 +860,8 @@ var ids={key:'~a',act:'~a',name:'~a',table:'~a',acsync:'~a'};
       (:div :class "br-guide-card"
         (:h3 "1. Counting Hand Strength (HCP)")
         (:p (:strong "Ace = 4") ", " (:strong "King = 3") ", " (:strong "Queen = 2") ", " (:strong "Jack = 1") ".")
-        (:p "There are 40 HCP in the deck (10 is average). Add +1 length point for each card past 4 in a 5+ card suit."))
+        (:p "There are 40 HCP in the deck (10 is average). Add +1 length point for each card past 4 in a 5+ card suit.")
+        (:p "Once you find a trump fit, the hand that will be Dummy adds short-suit points: " (:strong "void 5") ", " (:strong "singleton 3") ", " (:strong "doubleton 1") " with 4+ trumps (3, 2, 1 with three). None in No-Trump."))
       (:div :class "br-guide-card"
         (:h3 "2. Bidding Basics (SAYC)")
         (:p "Open with " (:strong "13+ points") ": " (:strong "1NT") " = 15–17 balanced; " (:strong "1♠ / 1♥") " = 5+ cards; " (:strong "1♦ / 1♣") " = better minor.")

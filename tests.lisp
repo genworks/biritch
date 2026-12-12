@@ -697,91 +697,268 @@
            (check "blocked suit: a claim of 1 is accepted" (eq :ok (gdl:the-object tbl (claim! vkey 1)))))
       (setf (symbol-value delay-sym) old-delay))))
 
+(defun academy-views (lesson)
+  "LESSON's parts as the engine sees them; a lesson with no :parts is its own one view."
+  (loop for i below (call-br "BR-ACADEMY-PART-COUNT" lesson)
+        collect (call-br "BR-ACADEMY-PART-VIEW" lesson i)))
+
+(defun academy-play-legal? (st)
+  "Every card in the finished tricks of play state ST was in its player's hand and legal."
+  (let ((hands (mapcar (lambda (kv) (cons (car kv) (copy-list (cdr kv)))) (getf st :initial-hands)))
+        (ok t))
+    (dolist (trick (getf st :completed-tricks) ok)
+      (let ((plays nil))
+        (dolist (p (getf trick :plays))
+          (let ((cell (assoc (car p) hands)))
+            (unless (and cell (member (cdr p) (call-br "BR-LEGAL-CARDS" (cdr cell) plays) :test #'equal))
+              (setf ok nil))
+            (when cell
+              (setf (cdr cell) (remove (cdr p) (cdr cell) :test #'equal :count 1)))
+            (setf plays (append plays (list p)))))))))
+
 (defun test-academy-lessons-and-glossary ()
   (let ((chapters (call-br "BR-ACADEMY-CHAPTERS"))
         (lessons (call-br "BR-ACADEMY-LESSONS"))
         (glossary (call-br "BR-ACADEMY-GLOSSARY")))
     (check "6 Academy chapters" (= 6 (length chapters)))
-    (check "24 Academy lessons" (= 24 (length lessons)))
+    (check "25 Academy lessons" (= 25 (length lessons)))
+    (check "Academy lesson count matches the lesson list" (= (length lessons) (call-br "BR-ACADEMY-LESSON-COUNT")))
     (check "Glossary has 25+ terms" (>= (length glossary) 25))
     (dolist (req '("Trick" "Lead" "Follow Suit" "Discard" "Trump" "Ruff" "Dummy"
                    "Declarer" "Defender" "Book" "Bid" "Auction" "Pass" "Contract"
                    "No-Trump (NT)" "HCP" "Fit" "Finesse" "Promotion" "Part-Score"
-                   "Game" "Slam" "Vulnerability" "Duplicate" "IMP" "Stayman" "Jacoby Transfer"))
+                   "Game" "Slam" "Vulnerability" "Duplicate" "IMP" "Stayman" "Jacoby Transfer"
+                   "Void" "Singleton" "Doubleton"))
       (check (format nil "Glossary includes ~a" req) (not (null (call-br "BR-ACADEMY-FIND-TERM" req)))))
     (check "Glossary search finds Stayman" (= 1 (length (call-br "BR-ACADEMY-SEARCH-GLOSSARY" "Stayman"))))
     (check "Glossary search handles empty miss" (null (call-br "BR-ACADEMY-SEARCH-GLOSSARY" "xyzzy999")))
     ;; Verify every lesson's schema, card uniqueness, wrong choice feedback, hint, undo, and full winning completion
     (dolist (lesson lessons)
-      (let* ((lid (getf lesson :id))
-             (kind (getf lesson :kind)))
+      (let* ((lid (getf lesson :id)))
         (check (format nil "Lesson ~a has goal & takeaway" lid)
                (and (stringp (getf lesson :goal)) (plusp (length (getf lesson :goal)))
                     (stringp (getf lesson :takeaway)) (plusp (length (getf lesson :takeaway)))))
         (check (format nil "Lesson ~a terms exist in glossary" lid)
                (every (lambda (tn) (call-br "BR-ACADEMY-FIND-TERM" tn)) (getf lesson :terms)))
-        (when (member kind '(:play :hybrid))
-          (let* ((hands (getf lesson :hands))
-                 (all (loop for kv in hands append (cdr kv)))
-                 (lens (mapcar (lambda (kv) (length (cdr kv))) hands)))
-            (check (format nil "Lesson ~a has 4 equal hands with unique cards" lid)
-                   (and (= 4 (length hands))
-                        (= 1 (length (remove-duplicates lens)))
-                        (= (length all) (length (remove-duplicates all :test #'equal)))))))
+        (dolist (view (academy-views lesson))
+          (when (member (getf view :kind) '(:play :hybrid))
+            (let* ((hands (getf view :hands))
+                   (all (loop for kv in hands append (cdr kv)))
+                   (lens (mapcar (lambda (kv) (length (cdr kv))) hands)))
+              (check (format nil "Lesson ~a has 4 equal hands with unique cards" lid)
+                     (and (= 4 (length hands))
+                          (= 1 (length (remove-duplicates lens)))
+                          (= (length all) (length (remove-duplicates all :test #'equal))))))))
         (let ((st (call-br "BR-ACADEMY-INIT-LESSON" lid))
-              (tested-wrong nil))
-          ;; Walk choice stage if present
-          (loop while (and (eq (getf st :stage) :choice) (not (getf st :complete?)))
-                for guard from 0 below 10 do
-                (let* ((step (call-br "BR-ACADEMY-CURRENT-CHOICE-STEP" st))
-                       (opts (getf step :options))
-                       (bad (find-if-not (lambda (o) (getf o :correct?)) opts))
-                       (good (find-if (lambda (o) (getf o :correct?)) opts)))
-                  (when (and bad (not tested-wrong))
-                    (let ((wst (call-br "BR-ACADEMY-STEP-CHOICE" st (getf bad :code))))
-                      (check (format nil "Lesson ~a wrong choice gives Coach feedback" lid)
-                             (and (not (getf wst :complete?))
-                                  (eq :warn (getf (getf wst :feedback) :kind))
-                                  (plusp (length (getf (getf wst :feedback) :msg)))))
-                      (let ((ust (call-br "BR-ACADEMY-UNDO" wst)))
-                        (check (format nil "Lesson ~a undo clears warning" lid) (null (getf ust :feedback))))
-                      (setf tested-wrong t)))
-                  (let ((hst (call-br "BR-ACADEMY-HINT" st)))
-                    (check (format nil "Lesson ~a choice hint non-empty" lid)
-                           (plusp (length (getf (getf hst :hint) :msg)))))
-                  (setf st (call-br "BR-ACADEMY-STEP-CHOICE" st (getf good :code)))))
-          ;; Walk play stage if present
-          (loop while (and (eq (getf st :stage) :play) (not (getf st :complete?)))
-                for guard from 0 below 20 do
-                (let* ((turn (getf st :turn))
-                       (hand (cdr (assoc turn (getf st :hands))))
-                       (done-cnt (length (getf st :completed-tricks)))
-                       (rule (call-br "BR-ACADEMY-FIND-PLAY-RULE" lesson done-cnt turn))
-                       (accept (getf rule :accept))
-                       (legal (call-br "BR-LEGAL-CARDS" hand (getf st :current-trick)))
-                       (wrong-card
-                        (or (and (getf lesson :allow-illegal-feedback?)
-                                 (find-if (lambda (c) (not (member c legal :test #'equal))) hand))
-                            (when (listp accept)
-                              (find-if (lambda (c) (not (member (call-br "BR-CARD-CODE" c) accept :test #'string-equal)))
-                                       legal))))
-                       (good-code
-                        (cond ((and (listp accept)
-                                    (find-if (lambda (c) (member (call-br "BR-PARSE-CARD" c) legal :test #'equal)) accept)))
-                              (t (call-br "BR-CARD-CODE" (first legal))))))
-                  (when (and wrong-card (not tested-wrong))
-                    (let ((wst (call-br "BR-ACADEMY-STEP-PLAY" st (call-br "BR-CARD-CODE" wrong-card))))
-                      (check (format nil "Lesson ~a wrong play gives Coach feedback" lid)
-                             (and (not (getf wst :complete?))
-                                  (eq :warn (getf (getf wst :feedback) :kind))
-                                  (plusp (length (getf (getf wst :feedback) :msg)))))
-                      (setf tested-wrong t)))
-                  (let ((hst (call-br "BR-ACADEMY-HINT" st)))
-                    (check (format nil "Lesson ~a play hint non-empty" lid)
-                           (or (null rule) (plusp (length (getf (getf hst :hint) :msg))))))
-                  (setf st (call-br "BR-ACADEMY-STEP-PLAY" st good-code))))
+              (tested-wrong nil)
+              (legal t))
+          ;; One decision per pass: a choice, a card, or Continue between parts
+          (loop for guard from 0 below 80
+                until (getf st :complete?)
+                do (cond
+                     ((getf st :part-done?)
+                      (when (and (eq (getf st :stage) :play) (not (academy-play-legal? st)))
+                        (setf legal nil))
+                      (setf st (call-br "BR-ACADEMY-NEXT-PART" st)))
+                     ((eq (getf st :stage) :choice)
+                      (let* ((step (call-br "BR-ACADEMY-CURRENT-CHOICE-STEP" st))
+                             (opts (getf step :options))
+                             (bad (find-if-not (lambda (o) (getf o :correct?)) opts))
+                             (good (find-if (lambda (o) (getf o :correct?)) opts)))
+                        (when (and bad (not tested-wrong))
+                          (let ((wst (call-br "BR-ACADEMY-STEP-CHOICE" st (getf bad :code))))
+                            (check (format nil "Lesson ~a wrong choice gives Coach feedback" lid)
+                                   (and (not (getf wst :complete?))
+                                        (eq :warn (getf (getf wst :feedback) :kind))
+                                        (plusp (length (getf (getf wst :feedback) :msg)))))
+                            (let ((ust (call-br "BR-ACADEMY-UNDO" wst)))
+                              (check (format nil "Lesson ~a undo clears warning" lid) (null (getf ust :feedback))))
+                            (setf tested-wrong t)))
+                        (let ((hst (call-br "BR-ACADEMY-HINT" st)))
+                          (check (format nil "Lesson ~a choice hint non-empty" lid)
+                                 (plusp (length (getf (getf hst :hint) :msg)))))
+                        (setf st (call-br "BR-ACADEMY-STEP-CHOICE" st (getf good :code)))))
+                     ((eq (getf st :stage) :play)
+                      (let* ((view (call-br "BR-ACADEMY-STATE-LESSON" st))
+                             (turn (getf st :turn))
+                             (hand (cdr (assoc turn (getf st :hands))))
+                             (done-cnt (length (getf st :completed-tricks)))
+                             (rule (call-br "BR-ACADEMY-FIND-PLAY-RULE" view done-cnt turn))
+                             (accept (getf rule :accept))
+                             (legal-cards (call-br "BR-LEGAL-CARDS" hand (getf st :current-trick)))
+                             (wrong-card
+                              (or (and (getf view :allow-illegal-feedback?)
+                                       (find-if (lambda (c) (not (member c legal-cards :test #'equal))) hand))
+                                  (when (listp accept)
+                                    (find-if (lambda (c) (not (member (call-br "BR-CARD-CODE" c) accept :test #'string-equal)))
+                                             legal-cards))))
+                             (good-code
+                              (cond ((and (listp accept)
+                                          (find-if (lambda (c) (member (call-br "BR-PARSE-CARD" c) legal-cards :test #'equal)) accept)))
+                                    (t (call-br "BR-CARD-CODE" (first legal-cards))))))
+                        (when (and wrong-card (not tested-wrong))
+                          (let ((wst (call-br "BR-ACADEMY-STEP-PLAY" st (call-br "BR-CARD-CODE" wrong-card))))
+                            (check (format nil "Lesson ~a wrong play gives Coach feedback" lid)
+                                   (and (not (getf wst :complete?))
+                                        (eq :warn (getf (getf wst :feedback) :kind))
+                                        (plusp (length (getf (getf wst :feedback) :msg)))))
+                            (setf tested-wrong t)))
+                        (let ((hst (call-br "BR-ACADEMY-HINT" st)))
+                          (check (format nil "Lesson ~a play hint non-empty" lid)
+                                 (or (null rule) (plusp (length (getf (getf hst :hint) :msg))))))
+                        (setf st (call-br "BR-ACADEMY-STEP-PLAY" st good-code))))
+                     (t (loop-finish))))
+          (when (and (eq (getf st :stage) :play) (not (academy-play-legal? st)))
+            (setf legal nil))
           (check (format nil "Lesson ~a reaches :complete" lid) (not (null (getf st :complete?))))
-          (check (format nil "Lesson ~a tested wrong-choice path" lid) tested-wrong))))))
+          (check (format nil "Lesson ~a tested wrong-choice path" lid) tested-wrong)
+          (check (format nil "Lesson ~a plays only legal cards" lid) legal))))))
+
+(defun academy-drive (st)
+  "Follow the Hint at every decision in ST's current part until the part, or the lesson,
+is done.  Returns the last state."
+  (loop for guard from 0 below 40
+        until (or (getf st :complete?) (getf st :part-done?))
+        do (let ((code (getf (getf (call-br "BR-ACADEMY-HINT" st) :hint) :code)))
+             (setf st (if (eq (getf st :stage) :choice)
+                          (call-br "BR-ACADEMY-STEP-CHOICE" st code)
+                          (call-br "BR-ACADEMY-STEP-PLAY" st code)))))
+  st)
+
+(defun academy-script-followed? (view st)
+  "Every computer play VIEW's :bot-script names was made, in its trick, in play state ST."
+  (let ((tricks (getf st :completed-tricks)))
+    (every (lambda (e)
+             (let ((trick (nth (first e) tricks)))
+               (and trick
+                    (equal (call-br "BR-PARSE-CARD" (cddr e))
+                           (cdr (assoc (second e) (getf trick :plays)))))))
+           (getf view :bot-script))))
+
+(defun dummy-points (hand trump)
+  "Short-suit points for HAND once a fit in TRUMP is found, as SAYC counts them for the
+hand that will be dummy: void 5, singleton 3, doubleton 1 with four or more trumps;
+3, 2 and 1 with three."
+  (let ((four? (>= (count trump hand :key #'car) 4)))
+    (loop for s in '(:spades :hearts :diamonds :clubs)
+          unless (eq s trump)
+            sum (case (count s hand :key #'car)
+                  (0 (if four? 5 3))
+                  (1 (if four? 3 2))
+                  (2 1)
+                  (t 0)))))
+
+(defun test-academy-voids-lesson ()
+  (let* ((lesson (call-br "BR-ACADEMY-LESSON" "4.3"))
+         (parts (getf lesson :parts))
+         (spot-part (first parts))
+         (trump-part (second parts))
+         (nt-part (third parts))
+         (points-part (fourth parts))
+         (deal (getf trump-part :hands))
+         (suit-of '(("S" . :spades) ("H" . :hearts) ("D" . :diamonds) ("C" . :clubs))))
+    (check "Lesson 4.3 is Voids, Singletons & Doubletons, in chapter 4"
+           (and (string= "Voids, Singletons & Doubletons" (getf lesson :title)) (= 4 (getf lesson :chapter))))
+    (check "Lesson 4.3 comes right after 4.2" (equal "4.3" (call-br "BR-ACADEMY-NEXT-LESSON-ID" "4.2")))
+    (check "MiniBridge is now lesson 4.4, right after 4.3"
+           (and (equal "4.4" (call-br "BR-ACADEMY-NEXT-LESSON-ID" "4.3"))
+                (equal "Your First MiniBridge Hand" (getf (call-br "BR-ACADEMY-LESSON" "4.4") :title))))
+    (check "Lesson 4.3 is four parts: choice, play, play, choice"
+           (equal '(:choice :play :play :choice) (mapcar (lambda (p) (getf p :kind)) parts)))
+    (check "Lesson 4.3 lists Void, Singleton and Doubleton among its terms"
+           (subsetp '("Void" "Singleton" "Doubleton") (getf lesson :terms) :test #'string=))
+    (check "Lesson 4.3 plays one deal with Hearts trump, then the same deal in No-Trump"
+           (and (equal deal (getf nt-part :hands))
+                (eq :hearts (getf trump-part :trump)) (eq :nt (getf nt-part :trump))))
+    (check "The deal: South holds the trumps and no Clubs, West the long Clubs, East-West no trumps"
+           (let ((s (cdr (assoc :south deal))) (w (cdr (assoc :west deal))) (e (cdr (assoc :east deal))))
+             (and (zerop (count :clubs s :key #'car)) (= 3 (count :hearts s :key #'car))
+                  (= 4 (count :clubs w :key #'car))
+                  (zerop (count :hearts (append w e) :key #'car)))))
+    ;; Part 1: the right answer is the suit the definition picks out.
+    (check "Part 1: the void answer is the suit with no cards, the singleton answer the one with one"
+           (every (lambda (step want)
+                    (let* ((hand (cdr (assoc :south (getf step :hands))))
+                           (right (find-if (lambda (o) (getf o :correct?)) (getf step :options)))
+                           (suit (cdr (assoc (getf right :code) suit-of :test #'string=))))
+                      (= want (count suit hand :key #'car))))
+                  (getf spot-part :steps) '(0 1)))
+    ;; Part 4: the right answer is the one the dummy-point rule gives.
+    (check "Part 4: each right answer is HCP plus dummy points, or nothing in No-Trump"
+           (every (lambda (step)
+                    (let* ((hand (cdr (assoc :south (getf step :hands))))
+                           (opening (cdr (first (second (getf step :auction)))))
+                           (strain (third opening))
+                           (want (if (eq strain :nt)
+                                     0
+                                     (+ (call-br "BR-HAND-HCP" hand) (dummy-points hand strain))))
+                           (right (find-if (lambda (o) (getf o :correct?)) (getf step :options))))
+                      (= want (parse-integer (getf right :code)))))
+                  (getf points-part :steps)))
+    (check "Part 4 asks with four trumps (15), three trumps (13) and in No-Trump (0)"
+           (equal '("15" "13" "0")
+                  (mapcar (lambda (step) (getf (find-if (lambda (o) (getf o :correct?)) (getf step :options)) :code))
+                          (getf points-part :steps))))
+    ;; Play the lesson through by its own hints.
+    (let* ((st1 (academy-drive (call-br "BR-ACADEMY-INIT-LESSON" "4.3")))
+           (st2-start (call-br "BR-ACADEMY-NEXT-PART" st1))
+           (st2 (academy-drive st2-start))
+           (st3 (academy-drive (call-br "BR-ACADEMY-NEXT-PART" st2)))
+           (st4 (academy-drive (call-br "BR-ACADEMY-NEXT-PART" st3))))
+      (check "A finished part waits for Continue and does not finish the lesson"
+             (and (getf st1 :part-done?) (not (getf st1 :complete?)) (eql 0 (getf st1 :part))
+                  (eq st1 (call-br "BR-ACADEMY-STEP-CHOICE" st1 "C"))))
+      (check "Continue starts the next part with its introduction"
+             (and (eql 1 (getf st2-start :part)) (eq :play (getf st2-start :stage))
+                  (equal (getf trump-part :intro) (getf (getf st2-start :feedback) :msg))))
+      (check "Undo at the start of a part goes back to the finished part before it"
+             (let ((back (call-br "BR-ACADEMY-UNDO" st2-start)))
+               (and (eql 0 (getf back :part)) (getf back :part-done?) (eq :choice (getf back :stage)))))
+      (let ((tricks (getf st2 :completed-tricks)))
+        (check "With Hearts trump North-South win 3 of the 4 tricks"
+               (and (getf st2 :part-done?) (= 4 (length tricks)) (= 3 (getf st2 :ns-tricks))))
+        (check "With Hearts trump South ruffs each of the two Clubs the opponents lead"
+               (let ((club-leads (remove-if-not (lambda (tr) (eq :clubs (car (cdr (first (getf tr :plays)))))) tricks)))
+                 (and (= 2 (length club-leads))
+                      (every (lambda (tr)
+                               (and (member (car (first (getf tr :plays))) '(:east :west))
+                                    (eq :south (getf tr :winner))
+                                    (eq :hearts (car (cdr (assoc :south (getf tr :plays)))))))
+                             club-leads))))
+        (check "Hearts deal: every card played is legal" (academy-play-legal? st2))
+        (check "Hearts deal: the computer seats play exactly their script" (academy-script-followed? trump-part st2)))
+      (let ((tricks (getf st3 :completed-tricks)))
+        (check "In No-Trump North-South win no tricks"
+               (and (getf st3 :part-done?) (= 4 (length tricks)) (zerop (getf st3 :ns-tricks))))
+        (check "In No-Trump West leads a Club to every trick and wins it"
+               (every (lambda (tr)
+                        (and (eq :west (car (first (getf tr :plays))))
+                             (eq :clubs (car (cdr (first (getf tr :plays)))))
+                             (eq :west (getf tr :winner))))
+                      tricks))
+        (check "No-Trump deal: every card played is legal" (academy-play-legal? st3))
+        (check "No-Trump deal: the computer seats play exactly their script" (academy-script-followed? nt-part st3)))
+      (check "Lesson 4.3 completes after the points questions"
+             (and (getf st4 :complete?) (eql 3 (getf st4 :part)))))
+    ;; Saved progress: a browser's v1 list carries over by the renames table.
+    (let* ((renames (symbol-value (sym "*BR-ACADEMY-V1-RENAMES*")))
+           (v1-ids '("1.1" "1.2" "1.3" "1.4" "2.1" "2.2" "2.3" "2.4" "3.1" "3.2" "3.3" "3.4" "3.5"
+                     "4.1" "4.2" "4.3" "5.1" "5.2" "5.3" "5.4" "5.5" "6.1" "6.2" "6.3"))
+           (carried (mapcar (lambda (id) (or (cdr (assoc id renames :test #'string=)) id)) v1-ids))
+           (now (mapcar (lambda (l) (getf l :id)) (call-br "BR-ACADEMY-LESSONS"))))
+      (check "Saved v1 progress maps every old lesson to a lesson that exists"
+             (and (= 24 (length (remove-duplicates carried :test #'string=)))
+                  (subsetp carried now :test #'string=)))
+      (check "Saved v1 progress gives no credit for the new lesson 4.3"
+             (equal '("4.3") (set-difference now carried :test #'string=)))
+      (check "The page script gets the lesson count and the renames"
+             (string= "{total:25,renames:{\"4.3\":\"4.4\"}}" (call-br "BR-ACADEMY-PROGRESS-JS"))))
+    ;; Glossary and quick guide
+    (let ((void (getf (call-br "BR-ACADEMY-FIND-TERM" "Void") :short)))
+      (check "Glossary Void covers ruffing, the No-Trump danger and its points"
+             (and (search "ruff" void) (search "No-Trump" void) (search "5 points" void))))
+    (check "Quick guide gives the short-suit points"
+           (search "void 5" (call-br "BR-RENDER-QUICK-GUIDE-BODY")))))
 
 (defun test-minibridge-and-coach ()
   ;; N-S stronger with 5+3 Heart fit and 25+ HCP -> Game 4H; tie in N/S HCP prefers South as Declarer
@@ -885,6 +1062,7 @@
   (test-conventions)
   (test-imp-match-and-pbn-lin)
   (test-academy-lessons-and-glossary)
+  (test-academy-voids-lesson)
   (test-minibridge-and-coach)
   (list :passed *pass-count*
         :failed *fail-count*

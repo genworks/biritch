@@ -6,7 +6,7 @@
 ;;;; License, or (at your option) any later version.  Distributed WITHOUT
 ;;;; ANY WARRANTY; see <https://www.gnu.org/licenses/agpl-3.0.html>.
 
-;;; source/academy.lisp -- Biritch Academy: 24 zero-jargon interactive lessons,
+;;; source/academy.lisp -- Biritch Academy: zero-jargon interactive lessons,
 ;;; searchable plain-English glossary, and Beginner Coach helpers.
 ;;; Biritch, Contract Bridge in Gendl.  The deployable single file is built from
 ;;; source/ in file-ordering.sexp order by build/handover.lisp.
@@ -107,8 +107,14 @@
      :short "A hand with no voids, no singletons, and at most one doubleton (shapes 4-3-3-3, 4-4-3-2, or 5-3-3-2)."
      :example "With 15–17 HCP and a balanced hand, open 1NT.")
     (:id "void" :term "Void" :category "Hand Strength"
-     :short "Having zero cards in a particular suit — which lets you ruff that suit in a trump contract."
-     :example "If Dummy has zero Spades (a Spade void), Dummy can ruff your losing Spades!")
+     :short "Having zero cards in a suit. With a trump suit, a void lets you ruff that suit every time it is led; in No-Trump it is a hole the opponents can run their long suit through. Once you find a trump fit, the hand that will be Dummy counts a void as 5 points (3 with only three trumps)."
+     :example "Hearts are trump and you have no Clubs: each Club the opponents lead, you ruff. In No-Trump those same Clubs would win trick after trick for them.")
+    (:id "singleton" :term "Singleton" :category "Hand Strength"
+     :short "Exactly one card in a suit. Once it has been played you are void there, so with a trump suit you can ruff that suit. Once you find a trump fit, the hand that will be Dummy counts a singleton as 3 points (2 with only three trumps)."
+     :example "Holding only the 7♦ is a Diamond singleton: after the 7♦ is gone, you can ruff the next Diamond.")
+    (:id "doubleton" :term "Doubleton" :category "Hand Strength"
+     :short "Exactly two cards in a suit. Once you find a trump fit, the hand that will be Dummy counts a doubleton as 1 point."
+     :example "Q♣-4♣ is a Club doubleton: after two rounds of Clubs you can start ruffing them.")
     (:id "overtrick" :term "Overtrick" :category "Scoring"
      :short "Any trick won beyond the number required by your contract, adding extra bonus points."
      :example "Bidding 2♠ (needing 8 tricks) and winning 9 tricks scores 1 overtrick (+30).")
@@ -145,7 +151,7 @@
                (search q (string-downcase (getf g :example)))))
          *br-academy-glossary*))))
 
-;;; ---------------- Chapters & 24 Original Lessons ----------------
+;;; ---------------- Chapters & Lessons ----------------
 
 (defparameter *br-academy-chapters*
   '((:num 1 :title "What Is a \"Trick\"?"
@@ -155,7 +161,7 @@
     (:num 3 :title "Card-Play Superpowers"
      :tagline "Promote winners, set up long suits, trap Kings with finesses, and time your trumps.")
     (:num 4 :title "Measuring Strength & MiniBridge"
-     :tagline "Count 4-3-2-1 High-Card Points, spot 8-card fits, and play MiniBridge with zero bidding.")
+     :tagline "Count 4-3-2-1 High-Card Points, spot 8-card fits, value voids and short suits, and play MiniBridge with zero bidding.")
     (:num 5 :title "Bidding Demystified"
      :tagline "Crack the +6 Book code, climb the suit ladder, open, answer Partner, and reach Game.")
     (:num 6 :title "Defense & Classic Conventions"
@@ -875,6 +881,186 @@
                                   (:code "C" :label "♣ Clubs" :css "br-s-c" :correct? nil :feedback "Clubs are 2 + 4 = 6 cards. Check Hearts (4 + 4 = 8)!")))))
 
    (list :id "4.3" :chapter 4 :num 3
+         :title "Voids, Singletons & Doubletons"
+         :kind :parts
+         :goal "Spot short suits, watch a void win with trumps and lose in No-Trump, then count what it is worth."
+         :terms '("Void" "Singleton" "Doubleton" "Ruff" "No-Trump (NT)" "Fit")
+         :takeaway "A void is a weapon when there are trumps and a hole when there are none — so with a void, look for a trump fit before No-Trump."
+         :parts
+         (list
+          ;; Part 1: what a void is, with the singleton and doubleton beside it.
+          (list :kind :choice
+                :goal "Spot the short suits: a void has no cards at all, a singleton has one, a doubleton has two."
+                :steps (list
+                        (list :prompt "Round 1 of 2: South holds 13 cards, but one suit is missing completely. Which suit is South VOID in?"
+                              :hands (list (cons :south (br-sort-hand (br-ac-cards "SK" "S9" "S6" "S3" "HQ" "H8" "H5" "H2" "DA" "DJ" "D7" "D4" "D2"))))
+                              :badge "Void = 0 cards · Singleton = 1 · Doubleton = 2"
+                              :hint "Count each suit: 4 Spades, 4 Hearts, 5 Diamonds — and how many Clubs?"
+                              :hint-code "C"
+                              :options '((:code "S" :label "♠ Spades" :css "br-s-s" :correct? nil :feedback "South holds 4 Spades (K-9-6-3). Look for the suit with no cards at all!")
+                                         (:code "H" :label "♥ Hearts" :css "br-s-h" :correct? nil :feedback "South holds 4 Hearts (Q-8-5-2). Which suit has zero cards?")
+                                         (:code "D" :label "♦ Diamonds" :css "br-s-d" :correct? nil :feedback "Diamonds are South's longest suit (5 cards). Which suit has none?")
+                                         (:code "C" :label "♣ Clubs" :css "br-s-c" :correct? t :feedback "Yes! South has no Clubs at all: a Club void. 4 + 4 + 5 + 0 = 13 cards.")))
+                        (list :prompt "Round 2 of 2: Now find the SINGLETON — the suit where South holds exactly one card."
+                              :hands (list (cons :south (br-sort-hand (br-ac-cards "SA" "SQ" "S9" "S7" "S4" "HK" "HT" "H6" "H3" "H2" "D8" "D5" "CJ"))))
+                              :badge "Void = 0 cards · Singleton = 1 · Doubleton = 2"
+                              :hint "Count each suit: 5 Spades, 5 Hearts, 2 Diamonds, and just 1 Club."
+                              :hint-code "C"
+                              :options '((:code "S" :label "♠ Spades" :css "br-s-s" :correct? nil :feedback "Spades are 5 cards long. Find the suit with exactly one card!")
+                                         (:code "H" :label "♥ Hearts" :css "br-s-h" :correct? nil :feedback "Hearts are 5 cards long. Find the suit with exactly one card!")
+                                         (:code "D" :label "♦ Diamonds" :css "br-s-d" :correct? nil :feedback "South holds two Diamonds (8-5): that's a doubleton. The singleton is the suit with ONE card.")
+                                         (:code "C" :label "♣ Clubs" :css "br-s-c" :correct? t :feedback "Right! The lone J♣ is a singleton, and 8♦-5♦ is a doubleton. Now see what a void does at the table.")))))
+          ;; Part 2: with trumps the void is a weapon -- South ruffs club after club.
+          (list :kind :play
+                :goal "Hearts (♥) are trump and South has NO Clubs. Ruff every Club the opponents lead and win 3 of the 4 tricks!"
+                :intro "Now play it. Hearts are trump, South has no Clubs, and West leads A♣."
+                :trump :hearts
+                :target-tricks 3
+                :human-controls '(:north :south)
+                :hands (br-ac-hands '("SA" "SK" "C2" "D4")
+                                    '("DA" "C5" "C4" "C3")
+                                    '("HA" "HK" "HQ" "D2")
+                                    '("CA" "CK" "CQ" "CJ"))
+                :initial-trick (list (cons :west (br-parse-card "CA")))
+                :bot-script '((0 :east . "C3")
+                              (1 :west . "CJ") (1 :east . "DA")
+                              (2 :east . "C5") (2 :west . "CQ")
+                              (3 :west . "CK") (3 :east . "C4"))
+                :steps (list
+                        (list :trick 0 :seat :north
+                              :accept '("C2")
+                              :hint "Dummy (North) holds one Club, so it must follow suit: play 2♣."
+                              :hint-code "C2"
+                              :good "East follows with 3♣. Now it's South's turn — and South has no Clubs at all!")
+                        (list :trick 0 :seat :south
+                              :accept '("HQ" "HK" "HA")
+                              :hint "You have no Clubs and Hearts are trump: ruff West's A♣ with your smallest Heart (Q♥)."
+                              :hint-code "HQ"
+                              :good "Ruffed! With no Clubs to follow, even your smallest trump beats West's Ace."
+                              :wrong-rules '(("D2" . "Throwing away 2♦ lets West's A♣ win. You have no Clubs and Hearts are trump — ruff with a Heart!"))
+                              :wrong-default "You have no Clubs and Hearts are trump — ruff West's A♣ with a Heart!")
+                        (list :trick 1 :seat :south
+                              :accept '("D2")
+                              :hint "The opponents have no Hearts, so your trumps will win later anyway. You must lose 2♦ sometime: lose it now, while you still hold trumps for their Clubs."
+                              :hint-code "D2"
+                              :good "West has no Diamonds and throws a Club. North follows next."
+                              :wrong-default "Keep your trumps: they are what makes the Club void work. You have to lose 2♦ sooner or later, so lose it now and see what the opponents lead next.")
+                        (list :trick 1 :seat :north
+                              :accept '("D4")
+                              :hint "Follow suit with 4♦."
+                              :hint-code "D4"
+                              :good "East wins A♦ — and leads another Club...")
+                        (list :trick 2 :seat :south
+                              :accept '("HQ" "HK" "HA")
+                              :hint "East led a Club again. You still have no Clubs — ruff it with a Heart!"
+                              :hint-code "HK"
+                              :good "Ruffed again! Every Club they lead, your void turns into a trick for you.")
+                        (list :trick 2 :seat :north
+                              :accept '("SA" "SK")
+                              :hint "Dummy has no Clubs left either: throw away a Spade."
+                              :hint-code "SK"
+                              :good "South's ruff wins the trick. Lead your last trump to finish.")
+                        (list :trick 3 :seat :south
+                              :accept '("HQ" "HK" "HA")
+                              :hint "Lead your last Heart — nobody else has a trump."
+                              :hint-code "HA"
+                              :good "Your last trump wins. Play Dummy's last card.")
+                        (list :trick 3 :seat :north
+                              :accept '("SA" "SK")
+                              :hint "Play Dummy's last card."
+                              :hint-code "SA"
+                              :good "3 of 4 tricks! Two ruffs and a trump: with Hearts as trump, your Club void beat West's long Clubs.")))
+          ;; Part 3: without trumps the same void is a hole -- West runs the clubs.
+          (list :kind :play
+                :goal "The same cards, but the contract is No-Trump. West leads A♣ again — watch what happens with no trumps to ruff with."
+                :intro "Same cards, same opening lead — but this time the contract is No-Trump."
+                :trump :nt
+                :target-tricks 0
+                :human-controls '(:north :south)
+                :hands (br-ac-hands '("SA" "SK" "C2" "D4")
+                                    '("DA" "C5" "C4" "C3")
+                                    '("HA" "HK" "HQ" "D2")
+                                    '("CA" "CK" "CQ" "CJ"))
+                :initial-trick (list (cons :west (br-parse-card "CA")))
+                :bot-script '((0 :east . "C3")
+                              (1 :west . "CK") (1 :east . "C4")
+                              (2 :west . "CQ") (2 :east . "C5")
+                              (3 :west . "CJ") (3 :east . "DA"))
+                :steps (list
+                        (list :trick 0 :seat :north
+                              :accept '("C2")
+                              :hint "North must follow suit with 2♣."
+                              :hint-code "C2"
+                              :good "East follows with 3♣. South has no Clubs — and this time there are no trumps either.")
+                        (list :trick 0 :seat :south
+                              :accept '("D2" "HQ" "HK" "HA")
+                              :hint "In No-Trump nothing can beat A♣ once you're out of Clubs. Throw away your 2♦."
+                              :hint-code "D2"
+                              :good "West's A♣ wins — and West leads another Club.")
+                        (list :trick 1 :seat :north
+                              :accept '("D4" "SK" "SA")
+                              :hint "Dummy has no Clubs left: throw away 4♦."
+                              :hint-code "D4"
+                              :good "East follows with a Club. Your turn in South.")
+                        (list :trick 1 :seat :south
+                              :accept '("D2" "HQ" "HK" "HA")
+                              :hint "Still no way to beat a Club: throw away a Heart."
+                              :hint-code "HQ"
+                              :good "Trick 2 to West. Your Hearts are winners, but you never get the lead to play them.")
+                        (list :trick 2 :seat :north
+                              :accept '("D4" "SK" "SA")
+                              :hint "Throw away a Spade."
+                              :hint-code "SK"
+                              :good "East follows again. Your turn in South.")
+                        (list :trick 2 :seat :south
+                              :accept '("D2" "HQ" "HK" "HA")
+                              :hint "Throw away another Heart."
+                              :hint-code "HK"
+                              :good "Trick 3 to West. One more Club is coming...")
+                        (list :trick 3 :seat :north
+                              :accept '("D4" "SK" "SA")
+                              :hint "Play Dummy's last card."
+                              :hint-code "SA"
+                              :good "Play South's last card.")
+                        (list :trick 3 :seat :south
+                              :accept '("D2" "HQ" "HK" "HA")
+                              :hint "Play South's last card."
+                              :hint-code "HA"
+                              :good "West ran all four Clubs: 0 tricks for you, though you held A♥ K♥ Q♥ and A♠ K♠. In No-Trump, nothing stops a long suit through your void.")))
+          ;; Part 4: what a void is worth.
+          (list :kind :choice
+                :goal "Count what short suits are worth. Once you find a trump fit, the hand that will be Dummy adds 5 for a void, 3 for a singleton and 1 for a doubleton (3, 2 and 1 with only three trumps). In No-Trump, short suits add nothing."
+                :intro "A side note: older books (Goren's among them) add 3 for a void, 2 for a singleton and 1 for a doubleton when you open. Biritch opens on HCP plus length points, as in SAYC, and counts short suits once a fit is found."
+                :steps (list
+                        (list :prompt "Round 1 of 3: Partner opened 1♥ and you hold four Hearts and a Club void. How many points is your hand worth?"
+                              :hands (list (cons :south (br-sort-hand (br-ac-cards "SK" "S9" "S6" "S3" "HQ" "H8" "H5" "H2" "DA" "DJ" "D7" "D4" "D2"))))
+                              :auction (list :north '((:north . (:bid 1 :hearts)) (:east . :pass)))
+                              :badge "Fit found, 4+ trumps: void 5 · singleton 3 · doubleton 1"
+                              :hint "10 HCP, plus 5 for the Club void: you have four Hearts to ruff Clubs with."
+                              :hint-code "15"
+                              :options '((:code "10" :label "10 points" :correct? nil :feedback "10 is your HCP alone. Partner's Hearts and your four make a fit, so the Club void counts too: 10 + 5 = 15.")
+                                         (:code "13" :label "13 points" :correct? nil :feedback "+3 for a void is the older count for opening. Once a fit is found, Dummy with four trumps counts a void as 5: 10 + 5 = 15.")
+                                         (:code "15" :label "15 points" :correct? t :feedback "Right! 10 HCP + 5 for the void = 15. Opposite Partner's opening, that's enough to aim for game.")))
+                        (list :prompt "Round 2 of 3: Partner opened 1♥ again, but this time you hold only three Hearts with your Club void. How many points now?"
+                              :hands (list (cons :south (br-sort-hand (br-ac-cards "SK" "S9" "S6" "S3" "HQ" "H8" "H5" "DA" "DJ" "D7" "D4" "D3" "D2"))))
+                              :auction (list :north '((:north . (:bid 1 :hearts)) (:east . :pass)))
+                              :badge "Fit found, 3 trumps: void 3 · singleton 2 · doubleton 1"
+                              :hint "Still 10 HCP, but with only three trumps a void adds 3."
+                              :hint-code "13"
+                              :options '((:code "10" :label "10 points" :correct? nil :feedback "You still have a Heart fit (5 + 3 = 8), so the void counts: with three trumps it adds 3, making 13.")
+                                         (:code "13" :label "13 points" :correct? t :feedback "Right! With three trumps a void adds 3: 10 + 3 = 13. Fewer trumps means fewer ruffs.")
+                                         (:code "15" :label "15 points" :correct? nil :feedback "5 for a void needs four or more trumps. With three, it adds 3: 10 + 3 = 13.")))
+                        (list :prompt "Round 3 of 3: Partner opened 1NT, and no trump fit has been found. What does your Club void add to your 10 HCP?"
+                              :hands (list (cons :south (br-sort-hand (br-ac-cards "SK" "S9" "S6" "S3" "HQ" "H8" "H5" "H2" "DA" "DJ" "D7" "D4" "D2"))))
+                              :auction (list :north '((:north . (:bid 1 :nt)) (:east . :pass)))
+                              :badge "No-Trump: short suits add nothing"
+                              :hint "In No-Trump there is nothing to ruff with, so a void can't win a trick."
+                              :hint-code "0"
+                              :options '((:code "0" :label "Nothing (+0)" :correct? t :feedback "Right! In No-Trump a void can't ruff, so it adds nothing — and it's a hole the opponents can run a suit through. Look for a trump fit first.")
+                                         (:code "3" :label "+3" :correct? nil :feedback "No trump suit, no ruffs: in No-Trump a void adds nothing. Short suits only count once you find a trump fit.")
+                                         (:code "5" :label "+5" :correct? nil :feedback "5 is for a void opposite a trump fit with four or more trumps. In No-Trump a void adds nothing.")))))))
+
+   (list :id "4.4" :chapter 4 :num 4
          :title "Your First MiniBridge Hand"
          :kind :hybrid
          :goal "Pick the right contract straight from your combined HCP & fit (no bidding needed!), then win the closing 4 tricks."
@@ -1158,7 +1344,7 @@
                        :options '((:code "2D" :label "2♦ (Transfer → 2♥)" :css "br-s-d" :correct? t :feedback "Exactly right! Bid 2♦ so the strong 1NT hand bids 2♥ and becomes Declarer (keeping their hand hidden!).")
                                   (:code "2H" :label "2♥" :css "br-s-h" :correct? nil :feedback "In Jacoby Transfers, 2♥ actually shows 5+ SPADES (transferring to 2♠)! Bid 2♦ for Hearts.")
                                   (:code "2C" :label "2♣ (Stayman)" :css "br-s-c" :correct? nil :feedback "Stayman is for 4-card majors. With 5+ Hearts, use a Jacoby Transfer (2♦)!"))))))
-  "24 original interactive lessons across 6 chapters.")
+  "The Academy's interactive lessons, in curriculum order.")
 
 ;;; ---------------- Lesson Engine & State Machine ----------------
 
@@ -1167,12 +1353,53 @@
   *br-academy-chapters*)
 
 (defun br-academy-lessons ()
-  "Return all 24 Academy lesson definitions."
+  "Return all Academy lesson definitions, in curriculum order."
   *br-academy-lessons*)
+
+(defun br-academy-lesson-count ()
+  "How many lessons the Academy has."
+  (length *br-academy-lessons*))
 
 (defun br-academy-lesson (id)
   "Look up a lesson definition by string ID (e.g. \"1.1\")."
   (find id *br-academy-lessons* :key (lambda (l) (getf l :id)) :test #'string=))
+
+;;; A lesson of :kind :parts is a sequence of parts, each one a :choice, :play or
+;;; :hybrid plist of its own (with an optional :goal and :intro).  The state keeps
+;;; :part, the part it is in; a finished part that is not the last is :part-done?,
+;;; and the student moves on to the next with Continue (br-academy-next-part).
+
+(defun br-academy-part-count (lesson)
+  "How many parts LESSON has: 1 unless it is made of :parts."
+  (max 1 (length (getf lesson :parts))))
+
+(defun br-academy-part-view (lesson part)
+  "LESSON as seen in part number PART: for a lesson made of :parts, that part's plist in
+front of the lesson's own, so the part's :kind, :goal, :trump, :hands and :steps win while
+:id, :title, :terms and :takeaway show through.  A one-part lesson is itself."
+  (let ((parts (getf lesson :parts)))
+    (if parts
+        (append (nth (or part 0) parts) lesson)
+        lesson)))
+
+(defun br-academy-state-lesson (state)
+  "The lesson definition STATE is in, as seen in its current part."
+  (let ((lesson (br-academy-lesson (getf state :id))))
+    (and lesson (br-academy-part-view lesson (getf state :part)))))
+
+;;; Saved progress.  The page keeps the ids of the finished lessons in the browser,
+;;; under the key biritch-academy-v2.  The v1 key held them before the lesson on
+;;; voids became 4.3; the page carries a v1 list over once, renaming its ids by this
+;;; table, so nobody loses a finished lesson or gets credit for one never played.
+
+(defparameter *br-academy-v1-renames* '(("4.3" . "4.4"))
+  "Lessons whose id changed since the v1 progress key, as (old . new).")
+
+(defun br-academy-progress-js ()
+  "The Academy's settings for the page script, as a JavaScript object literal."
+  (format nil "{total:~d,renames:{~{~a~^,~}}}"
+          (br-academy-lesson-count)
+          (mapcar (lambda (r) (format nil "~s:~s" (car r) (cdr r))) *br-academy-v1-renames*)))
 
 (defun br-academy-chapter-lessons (chapter-num)
   "Return lessons belonging to CHAPTER-NUM in curriculum order."
@@ -1249,7 +1476,7 @@
             (getf next :complete?) complete?)
       next)))
 
-(defun br-academy-init-play-stage (lesson &optional undo-stack feedback)
+(defun br-academy-init-play-stage (lesson &optional undo-stack feedback (part 0))
   (let* ((raw-hands (br-academy-copy-hands (getf lesson :hands)))
          (init-trick (copy-list (getf lesson :initial-trick)))
          (hands (br-academy-copy-hands raw-hands)))
@@ -1262,6 +1489,8 @@
                      (br-next-seat (car (car (last init-trick))))
                      (or (getf lesson :leader) :south)))
            (st (list :id (getf lesson :id)
+                     :part part
+                     :part-done? nil
                      :stage :play
                      :step-idx 0
                      :hands hands
@@ -1278,15 +1507,29 @@
                      :complete? nil)))
       (br-academy-advance-play st lesson))))
 
-(defun br-academy-init-lesson (id)
-  "Create a fresh interactive state plist for Academy lesson ID."
-  (let ((lesson (br-academy-lesson id)))
-    (unless lesson (error "Unknown academy lesson: ~s" id))
-    (ecase (getf lesson :kind)
+(defun br-academy-close-part (state)
+  "STATE, but when it has just finished a part that is not its lesson's last, marked
+:part-done? instead of :complete?, so the student sees how the part ended and moves on."
+  (let ((lesson (br-academy-lesson (getf state :id)))
+        (part (or (getf state :part) 0)))
+    (if (and lesson (getf state :complete?) (< (1+ part) (br-academy-part-count lesson)))
+        (let ((next (copy-list state)))
+          (setf (getf next :complete?) nil
+                (getf next :part-done?) t
+                (getf next :turn) nil)
+          next)
+        state)))
+
+(defun br-academy-init-stage (lesson part &optional undo-stack feedback)
+  "A fresh state at the start of part PART of LESSON."
+  (let ((view (br-academy-part-view lesson part)))
+    (ecase (getf view :kind)
       (:play
-       (br-academy-init-play-stage lesson))
+       (br-academy-close-part (br-academy-init-play-stage view undo-stack feedback part)))
       ((:choice :hybrid)
-       (list :id id
+       (list :id (getf lesson :id)
+             :part part
+             :part-done? nil
              :stage :choice
              :step-idx 0
              :hands nil
@@ -1296,14 +1539,31 @@
              :ns-tricks 0
              :ew-tricks 0
              :turn nil
-             :feedback nil
+             :feedback feedback
              :hint nil
              :last-tried nil
-             :undo-stack nil
+             :undo-stack undo-stack
              :complete? nil)))))
 
+(defun br-academy-init-lesson (id)
+  "Create a fresh interactive state plist for Academy lesson ID."
+  (let ((lesson (br-academy-lesson id)))
+    (unless lesson (error "Unknown academy lesson: ~s" id))
+    (br-academy-init-stage lesson 0)))
+
+(defun br-academy-next-part (state)
+  "Move STATE on from a finished part to the start of its lesson's next part."
+  (let* ((lesson (br-academy-lesson (getf state :id)))
+         (part (1+ (or (getf state :part) 0))))
+    (if (and lesson (getf state :part-done?) (< part (br-academy-part-count lesson)))
+        (let ((intro (getf (nth part (getf lesson :parts)) :intro)))
+          (br-academy-init-stage lesson part
+                                 (cons (br-academy-snapshot state) (getf state :undo-stack))
+                                 (and intro (list :kind :good :msg intro))))
+        state)))
+
 (defun br-academy-current-choice-step (state)
-  (let ((lesson (br-academy-lesson (getf state :id))))
+  (let ((lesson (br-academy-state-lesson state)))
     (when (and lesson (eq (getf state :stage) :choice))
       (let ((steps (if (eq (getf lesson :kind) :hybrid)
                        (getf lesson :choice-steps)
@@ -1311,7 +1571,9 @@
         (nth (or (getf state :step-idx) 0) steps)))))
 
 (defun br-academy-snapshot (state)
-  (list :stage (getf state :stage)
+  (list :part (getf state :part)
+        :part-done? (getf state :part-done?)
+        :stage (getf state :stage)
         :step-idx (getf state :step-idx)
         :hands (br-academy-copy-hands (getf state :hands))
         :initial-hands (br-academy-copy-hands (getf state :initial-hands))
@@ -1325,9 +1587,9 @@
 
 (defun br-academy-step-choice (state code)
   "Apply a choice button CODE in a :choice or :hybrid lesson STATE."
-  (let* ((lesson (br-academy-lesson (getf state :id)))
+  (let* ((lesson (br-academy-state-lesson state))
          (step (br-academy-current-choice-step state)))
-    (unless (and lesson step (not (getf state :complete?)))
+    (unless (and lesson step (not (getf state :complete?)) (not (getf state :part-done?)))
       (return-from br-academy-step-choice state))
     (let ((opt (find code (getf step :options) :key (lambda (o) (getf o :code)) :test #'string-equal)))
       (unless opt
@@ -1349,7 +1611,7 @@
                        (getf next :undo-stack) undo)
                  next))
               ((eq (getf lesson :kind) :hybrid)
-               (br-academy-init-play-stage lesson undo fb))
+               (br-academy-init-play-stage lesson undo fb (or (getf state :part) 0)))
               (t
                (let ((next (copy-list state)))
                  (setf (getf next :feedback) fb
@@ -1357,7 +1619,7 @@
                        (getf next :last-tried) nil
                        (getf next :undo-stack) undo
                        (getf next :complete?) t)
-                 next))))
+                 (br-academy-close-part next)))))
           (let ((next (copy-list state)))
             (setf (getf next :feedback) (list :kind :warn :msg (getf opt :feedback))
                   (getf next :last-tried) code)
@@ -1365,14 +1627,15 @@
 
 (defun br-academy-step-play (state card-code)
   "Apply a card click CARD-CODE in a :play (or :hybrid play stage) lesson STATE."
-  (let* ((lesson (br-academy-lesson (getf state :id)))
+  (let* ((lesson (br-academy-state-lesson state))
          (card (br-parse-card card-code))
          (turn (getf state :turn))
          (hands (getf state :hands))
          (hand (and turn (cdr (assoc turn hands))))
          (cur (getf state :current-trick))
          (done (getf state :completed-tricks)))
-    (unless (and lesson card turn hand (eq (getf state :stage) :play) (not (getf state :complete?)))
+    (unless (and lesson card turn hand (eq (getf state :stage) :play)
+                 (not (getf state :complete?)) (not (getf state :part-done?)))
       (return-from br-academy-step-play state))
     (unless (member card hand :test #'equal)
       (return-from br-academy-step-play state))
@@ -1409,34 +1672,39 @@
               (getf next :hint) nil
               (getf next :last-tried) nil
               (getf next :feedback) (list :kind :good :msg (or (and rule (getf rule :good)) "Good play!")))
-        (br-academy-advance-play next lesson)))))
+        (br-academy-close-part (br-academy-advance-play next lesson))))))
 
 (defun br-academy-hint (state)
   "Populate :hint on STATE for the current decision point."
-  (let ((lesson (br-academy-lesson (getf state :id)))
+  (let ((lesson (br-academy-state-lesson state))
         (next (copy-list state)))
     (when (and lesson (not (getf state :complete?)))
-      (if (eq (getf state :stage) :choice)
-          (let ((step (br-academy-current-choice-step state)))
-            (when step
-              (setf (getf next :hint)
-                    (list :msg (getf step :hint) :code (getf step :hint-code)))))
-          (let* ((turn (getf state :turn))
-                 (hand (and turn (cdr (assoc turn (getf state :hands)))))
-                 (rule (br-academy-find-play-rule lesson
-                                                  (length (getf state :completed-tricks))
-                                                  turn)))
-            (when rule
-              (let* ((accept (getf rule :accept))
-                     (raw-code (getf rule :hint-code))
-                     (live-code (cond ((and raw-code hand (member (br-parse-card raw-code) hand :test #'equal))
-                                       raw-code)
-                                      ((and (listp accept) hand)
-                                       (or (find-if (lambda (c) (member (br-parse-card c) hand :test #'equal)) accept)
-                                           raw-code))
-                                      (t raw-code))))
-                (setf (getf next :hint)
-                      (list :msg (getf rule :hint) :code live-code)))))))
+      (cond
+        ((getf state :part-done?)
+         (setf (getf next :hint)
+               (list :msg "This part is done: click Continue for the next one." :code nil)))
+        ((eq (getf state :stage) :choice)
+         (let ((step (br-academy-current-choice-step state)))
+           (when step
+             (setf (getf next :hint)
+                   (list :msg (getf step :hint) :code (getf step :hint-code))))))
+        (t
+         (let* ((turn (getf state :turn))
+                (hand (and turn (cdr (assoc turn (getf state :hands)))))
+                (rule (br-academy-find-play-rule lesson
+                                                 (length (getf state :completed-tricks))
+                                                 turn)))
+           (when rule
+             (let* ((accept (getf rule :accept))
+                    (raw-code (getf rule :hint-code))
+                    (live-code (cond ((and raw-code hand (member (br-parse-card raw-code) hand :test #'equal))
+                                      raw-code)
+                                     ((and (listp accept) hand)
+                                      (or (find-if (lambda (c) (member (br-parse-card c) hand :test #'equal)) accept)
+                                          raw-code))
+                                     (t raw-code))))
+               (setf (getf next :hint)
+                     (list :msg (getf rule :hint) :code live-code))))))))
     next))
 
 (defun br-academy-undo (state)
@@ -1450,7 +1718,9 @@
     ((getf state :undo-stack)
      (let* ((snap (first (getf state :undo-stack)))
             (next (copy-list state)))
-       (setf (getf next :stage) (getf snap :stage)
+       (setf (getf next :part) (getf snap :part)
+             (getf next :part-done?) (getf snap :part-done?)
+             (getf next :stage) (getf snap :stage)
              (getf next :step-idx) (getf snap :step-idx)
              (getf next :hands) (br-academy-copy-hands (getf snap :hands))
              (getf next :initial-hands) (br-academy-copy-hands (getf snap :initial-hands))

@@ -81,10 +81,11 @@
                                  people tables))))))
           (:div :class "br-cards-grid br-cards-grid-3"
             (:div :class "br-panel-card br-panel-card-featured"
-              (:span :class "br-ac-pill" "Zero Jargon · " (:span :class "br-hero-ac-progress" "0 / 24 lessons"))
+              (:span :class "br-ac-pill" "Zero Jargon · " (:span :class "br-hero-ac-progress" (fmt "0 / ~d lessons" (br-academy-lesson-count))))
               (:h2 "Learn Bridge (Start from Zero)")
               (:p :class "br-note" :style "margin-top:0;margin-bottom:14px"
-                  "New to bridge? Learn tricks, trumps, the Dummy, and bidding in 24 bite-sized interactive hands — or jump straight into MiniBridge with zero bidding.")
+                  (fmt "New to bridge? Learn tricks, trumps, the Dummy, and bidding in ~d bite-sized interactive lessons — or jump straight into MiniBridge with zero bidding."
+                       (br-academy-lesson-count)))
               (:button :type "button" :id "br-learn-bridge-btn" :class "br-btn br-btn-primary br-btn-lg"
                        :onclick (the (gdl-ajax-call
                                       :function-key :open-academy
@@ -856,13 +857,14 @@
             (done-list (the academy-completed))
             (done-csv (format nil "~{~a~^,~}" done-list))
             (done-cnt (length done-list))
-            (pct (round (* 100 (/ done-cnt 24.0)))))
+            (total (br-academy-lesson-count))
+            (pct (round (* 100 (/ done-cnt (float total))))))
        (with-lhtml-string ()
          (:div :id "br-academy" :class "br-ac-shell" :data-br-academy "1" :data-br-academy-completed (br-esc done-csv)
            (:div :class "br-topbar"
              (:div :class "br-top-group"
                (:span :style "font-family:Georgia,serif;font-weight:700;font-size:18px;color:#fef3c7" "Biritch Academy")
-               (:span :class "br-badge br-ac-progress-count" (fmt "~d / 24 Completed" done-cnt))
+               (:span :class "br-badge br-ac-progress-count" (fmt "~d / ~d Completed" done-cnt total))
                (:div :class "br-ac-progress-wrap"
                  (:div :class "br-ac-progress-fill" :style (format nil "width:~d%" pct))))
              (:div :class "br-top-group"
@@ -894,7 +896,8 @@
                    (:div
                     (:h2 :style "margin:0;font-family:Georgia,serif;font-size:21px;color:#111827" "Learn Bridge from Zero")
                     (:p :style "margin:3px 0 0;font-size:13.5px;color:#4b5563"
-                        "24 short interactive lessons across 6 chapters — start at Lesson 1.1 or jump into any topic."))
+                        (fmt "~d short interactive lessons across ~d chapters — start at Lesson 1.1 or jump into any topic."
+                             total (length (br-academy-chapters)))))
                    (:button :type "button" :class "br-btn br-btn-primary"
                             :onclick (the (gdl-ajax-call :function-key :academy-start-lesson :arguments (list "1.1")))
                             "Start Lesson 1.1 →"))
@@ -952,11 +955,16 @@
                (:lesson
                 (let* ((st (or (the academy-state) (br-academy-init-lesson (the academy-lesson-id))))
                        (lid (getf st :id))
-                       (lesson (br-academy-lesson lid))
+                       (lesson (br-academy-state-lesson st))
+                       (parts (br-academy-part-count (br-academy-lesson lid)))
+                       (part (1+ (or (getf st :part) 0)))
+                       (part-done? (getf st :part-done?))
                        (stage (getf st :stage))
                        (fb (getf st :feedback))
                        (h (getf st :hint))
                        (complete? (getf st :complete?))
+                       ;; nothing more to play or pick until the student moves on
+                       (locked? (or complete? part-done?))
                        (next-id (br-academy-next-lesson-id lid))
                        (active-term (and (the academy-term-id) (br-academy-find-term (the academy-term-id)))))
                   (htm
@@ -964,7 +972,8 @@
                      (:div :style "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px"
                        (:div
                         (:div :style "font-size:12px;font-weight:700;color:#166534;text-transform:uppercase;letter-spacing:.03em"
-                              (fmt "Chapter ~d · Lesson ~a" (getf lesson :chapter) (br-esc lid)))
+                              (fmt "Chapter ~d · Lesson ~a~@[ · Part ~a~]" (getf lesson :chapter) (br-esc lid)
+                                   (and (> parts 1) (format nil "~d of ~d" part parts))))
                         (:h2 :style "margin:2px 0 0;font-family:Georgia,serif;font-size:20px;color:#111827"
                              (str (br-esc (getf lesson :title)))))
                        (:div :style "display:flex;flex-wrap:wrap;gap:6px"
@@ -1021,10 +1030,10 @@
                                                                (or (getf lesson :target-tricks) 0))))
                               (:div :class "br-table-grid"
                                 (:div :class "br-seat-n"
-                                  (:div :class (format nil "br-plaque~:[~; br-turn~]" (and (not complete?) (eq turn :north)))
+                                  (:div :class (format nil "br-plaque~:[~; br-turn~]" (and (not locked?) (eq turn :north)))
                                         "N · Partner" (when (member :north humans) (htm (:span :class "br-tag br-tag-dum" "Dummy"))))
                                   (if (member :north humans)
-                                      (str (the (render-academy-hand st :north north-hand "br-hand-north" h complete? allow-all? humans)))
+                                      (str (the (render-academy-hand st :north north-hand "br-hand-north" h locked? allow-all? humans)))
                                       (htm (:div :class "br-hand-fan br-hand-north"
                                              (loop repeat (min 5 (length north-hand)) do
                                                    (htm (:div :class "br-card-btn br-static" (str (br-card-back-svg)))))))))
@@ -1041,7 +1050,7 @@
                                       (let ((c (cdr (assoc :west plays))))
                                         (when c (htm (:div :class (if (eq win-seat :west) "br-trick-card br-trick-winner-card" "br-trick-card")
                                                            (str (br-card-svg c)))))))
-                                    (:div :class "br-trick-compass" (str (if complete? "✓" (if turn (br-seat-short turn) "•"))))
+                                    (:div :class "br-trick-compass" (str (if locked? "✓" (if turn (br-seat-short turn) "•"))))
                                     (:div :class "br-trick-slot-e"
                                       (let ((c (cdr (assoc :east plays))))
                                         (when c (htm (:div :class (if (eq win-seat :east) "br-trick-card br-trick-winner-card" "br-trick-card")
@@ -1050,7 +1059,7 @@
                                       (let ((c (cdr (assoc :south plays))))
                                         (when c (htm (:div :class (if (eq win-seat :south) "br-trick-card br-trick-winner-card" "br-trick-card")
                                                            (str (br-card-svg c))))))))
-                                  (unless complete?
+                                  (unless locked?
                                     (htm (:div :class "br-trick-banner"
                                                (if (eq turn :north)
                                                    "Your turn: click a card in North (Dummy)!"
@@ -1059,9 +1068,9 @@
                                   (:div :class "br-plaque" "E · East")
                                   (:div :class "br-side-count" (fmt "~d card~:p" (length (cdr (assoc :east hands))))))
                                 (:div :class "br-seat-s"
-                                  (:div :class (format nil "br-plaque~:[~; br-turn~]" (and (not complete?) (eq turn :south)))
+                                  (:div :class (format nil "br-plaque~:[~; br-turn~]" (and (not locked?) (eq turn :south)))
                                         "S · You")
-                                  (str (the (render-academy-hand st :south south-hand "br-hand-south" h complete? allow-all? humans))))))))
+                                  (str (the (render-academy-hand st :south south-hand "br-hand-south" h locked? allow-all? humans))))))))
                          (let* ((step (br-academy-current-choice-step st))
                                 (shands (and step (getf step :hands)))
                                 (snorth (cdr (assoc :north shands)))
@@ -1090,7 +1099,7 @@
                                   (htm
                                    (:div :style "font-size:15px;font-weight:700;color:#111827;line-height:1.4"
                                          (str (br-esc (getf step :prompt))))
-                                   (unless complete?
+                                   (unless locked?
                                      (htm
                                       (:div :class "br-ac-choice-grid"
                                         (dolist (opt (getf step :options))
@@ -1119,6 +1128,14 @@
                                 :role "status" :aria-live "polite"
                                 (str (if good? "Coach: " "Coach Tip: "))
                                 (str (br-esc (getf fb :msg)))))))
+                     (when part-done?
+                       (htm
+                        (:div :id "br-ac-part-done" :class "br-ac-complete"
+                          (:div :style "font-family:Georgia,serif;font-size:16px;font-weight:700;margin-bottom:8px"
+                                (fmt "Part ~d of ~d done ✓" part parts))
+                          (:button :type "button" :id "br-ac-continue-btn" :class "br-btn br-btn-primary"
+                                   :onclick (the (gdl-ajax-call :function-key :academy-next-part!))
+                                   (fmt "Continue to Part ~d →" (1+ part))))))
                      (when (and h (not complete?))
                        (htm
                         (:div :id "br-ac-hint" :class "br-hint-box" :style "margin:6px auto"
@@ -1801,6 +1818,12 @@
      (let ((st (the academy-state)))
        (when st
          (the (set-slot! :academy-state (br-academy-hint st)))))
+     nil)
+   (academy-next-part! ()
+     (let ((st (the academy-state)))
+       (when st
+         (the (set-slot! :academy-state (br-academy-next-part st)))
+         (the (set-slot! :academy-term-id nil))))
      nil)
    (academy-undo! ()
      (let ((st (the academy-state)))
