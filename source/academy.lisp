@@ -939,37 +939,63 @@
                               :good "Ruffed! With no Clubs to follow, even your smallest trump beats West's Ace."
                               :wrong-rules '(("D2" . "Throwing away 2♦ lets West's A♣ win. You have no Clubs and Hearts are trump — ruff with a Heart!"))
                               :wrong-default "You have no Clubs and Hearts are trump — ruff West's A♣ with a Heart!")
+                        ;; Trick 2 on: losing 2♦ first and leading trumps first both take 3
+                        ;; tricks, so either is accepted, and :led picks the step for each line.
                         (list :trick 1 :seat :south
-                              :accept '("D2")
+                              :accept '("D2" "HQ" "HK" "HA")
                               :hint "The opponents have no Hearts, so your trumps will win later anyway. You must lose 2♦ sometime: lose it now, while you still hold trumps for their Clubs."
                               :hint-code "D2"
-                              :good "West has no Diamonds and throws a Club. North follows next."
-                              :wrong-default "Keep your trumps: they are what makes the Club void work. You have to lose 2♦ sooner or later, so lose it now and see what the opponents lead next.")
-                        (list :trick 1 :seat :north
+                              :good "West has none of that suit and throws a Club. North plays next.")
+                        (list :trick 1 :seat :north :led :diamonds
                               :accept '("D4")
                               :hint "Follow suit with 4♦."
                               :hint-code "D4"
                               :good "East wins A♦ — and leads another Club...")
-                        (list :trick 2 :seat :south
+                        (list :trick 1 :seat :north :led :hearts
+                              :accept '("SK" "SA" "D4")
+                              :hint "Dummy has no Hearts: throw away a Spade."
+                              :hint-code "SK"
+                              :good "Your Heart wins: nobody else holds one, so leading trumps works too. 2♦ is the one trick you have to lose, whenever you play it.")
+                        (list :trick 2 :seat :south :led :clubs
                               :accept '("HQ" "HK" "HA")
                               :hint "East led a Club again. You still have no Clubs — ruff it with a Heart!"
                               :hint-code "HK"
                               :good "Ruffed again! Every Club they lead, your void turns into a trick for you.")
-                        (list :trick 2 :seat :north
+                        (list :trick 2 :seat :south :led :none
+                              :accept '("HQ" "HK" "HA" "D2")
+                              :hint "You're on lead again and nobody else holds a Heart: lead your last one. (Giving up 2♦ now works as well.)"
+                              :hint-code "HA"
+                              :good "North plays next.")
+                        (list :trick 2 :seat :north :led :clubs
                               :accept '("SA" "SK")
                               :hint "Dummy has no Clubs left either: throw away a Spade."
                               :hint-code "SK"
                               :good "South's ruff wins the trick. Lead your last trump to finish.")
-                        (list :trick 3 :seat :south
-                              :accept '("HQ" "HK" "HA")
-                              :hint "Lead your last Heart — nobody else has a trump."
+                        (list :trick 2 :seat :north :led :hearts
+                              :accept '("SK" "SA" "D4")
+                              :hint "Dummy has no Hearts: throw away a Spade."
+                              :hint-code "SK"
+                              :good "Your Heart wins again. Lead your last card: 2♦ goes to East's A♦.")
+                        (list :trick 2 :seat :north :led :diamonds
+                              :accept '("D4" "SK" "SA")
+                              :hint "Follow suit with 4♦ if Dummy still has it; if not, throw away a Spade."
+                              :hint-code "D4"
+                              :good "East wins A♦, and has only Clubs left to lead.")
+                        (list :trick 3 :seat :south :led :none
+                              :accept '("HQ" "HK" "HA" "D2")
+                              :hint "Lead your last card."
                               :hint-code "HA"
-                              :good "Your last trump wins. Play Dummy's last card.")
+                              :good "Play Dummy's last card.")
+                        (list :trick 3 :seat :south :led :clubs
+                              :accept '("HQ" "HK" "HA")
+                              :hint "East leads a Club: ruff it with your last Heart."
+                              :hint-code "HA"
+                              :good "Ruffed! Play Dummy's last card.")
                         (list :trick 3 :seat :north
-                              :accept '("SA" "SK")
+                              :accept '("SA" "SK" "D4")
                               :hint "Play Dummy's last card."
                               :hint-code "SA"
-                              :good "3 of 4 tricks! Two ruffs and a trump: with Hearts as trump, your Club void beat West's long Clubs.")))
+                              :good "3 of 4 tricks! With Hearts as trump, your Club void beat West's long Clubs: you ruffed their Clubs, and your trumps took the rest.")))
           ;; Part 3: without trumps the same void is a hole -- West runs the clubs.
           (list :kind :play
                 :goal "The same cards, but the contract is No-Trump. West leads A♣ again — watch what happens with no trumps to ruff with."
@@ -1030,7 +1056,7 @@
           ;; Part 4: what a void is worth.
           (list :kind :choice
                 :goal "Count what short suits are worth. Once you find a trump fit, the hand that will be Dummy adds 5 for a void, 3 for a singleton and 1 for a doubleton (3, 2 and 1 with only three trumps). In No-Trump, short suits add nothing."
-                :intro "A side note: older books (Goren's among them) add 3 for a void, 2 for a singleton and 1 for a doubleton when you open. Biritch opens on HCP plus length points, as in SAYC, and counts short suits once a fit is found."
+                :intro "A side note: older books (Goren's among them) add 3 for a void, 2 for a singleton and 1 for a doubleton when you open. Biritch opens on HCP plus 1 point for each card past four in a long suit, and counts short suits only once a fit is found."
                 :steps (list
                         (list :prompt "Round 1 of 3: Partner opened 1♥ and you hold four Hearts and a Club void. How many points is your hand worth?"
                               :hands (list (cons :south (br-sort-hand (br-ac-cards "SK" "S9" "S6" "S3" "HQ" "H8" "H5" "H2" "DA" "DJ" "D7" "D4" "D2"))))
@@ -1414,10 +1440,17 @@ front of the lesson's own, so the part's :kind, :goal, :trump, :hands and :steps
 (defun br-academy-copy-hands (hands)
   (mapcar (lambda (kv) (cons (car kv) (copy-list (cdr kv)))) hands))
 
-(defun br-academy-find-play-rule (lesson trick-idx seat)
+(defun br-academy-find-play-rule (lesson trick-idx seat &optional current-trick)
+  "The first of LESSON's steps for SEAT's card in trick TRICK-IDX.  A step with :led
+applies only when CURRENT-TRICK, the trick so far, was led in that suit, or with :led
+:none only when SEAT is on lead; a step without :led applies either way."
   (find-if (lambda (r)
              (and (= (or (getf r :trick) 0) trick-idx)
-                  (eq (getf r :seat) seat)))
+                  (eq (getf r :seat) seat)
+                  (let ((led (getf r :led)))
+                    (cond ((null led) t)
+                          ((eq led :none) (null current-trick))
+                          (t (and current-trick (eq led (br-card-suit (cdar current-trick)))))))))
            (getf lesson :steps)))
 
 (defun br-academy-bot-card (lesson trick-idx seat hand current-trick trump declarer)
@@ -1641,7 +1674,7 @@ front of the lesson's own, so the part's :kind, :goal, :trump, :hands and :steps
       (return-from br-academy-step-play state))
     (let* ((legal (br-legal-cards hand cur))
            (legal? (member card legal :test #'equal))
-           (rule (br-academy-find-play-rule lesson (length done) turn)))
+           (rule (br-academy-find-play-rule lesson (length done) turn cur)))
       (unless legal?
         (let ((msg (or (cdr (assoc :illegal (getf rule :wrong-rules)))
                        "Follow the led suit whenever you hold a card in that suit!"))
@@ -1693,7 +1726,8 @@ front of the lesson's own, so the part's :kind, :goal, :trump, :hands and :steps
                 (hand (and turn (cdr (assoc turn (getf state :hands)))))
                 (rule (br-academy-find-play-rule lesson
                                                  (length (getf state :completed-tricks))
-                                                 turn)))
+                                                 turn
+                                                 (getf state :current-trick))))
            (when rule
              (let* ((accept (getf rule :accept))
                     (raw-code (getf rule :hint-code))

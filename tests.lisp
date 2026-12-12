@@ -870,7 +870,7 @@
                              (turn (getf st :turn))
                              (hand (cdr (assoc turn (getf st :hands))))
                              (done-cnt (length (getf st :completed-tricks)))
-                             (rule (call-br "BR-ACADEMY-FIND-PLAY-RULE" view done-cnt turn))
+                             (rule (call-br "BR-ACADEMY-FIND-PLAY-RULE" view done-cnt turn (getf st :current-trick)))
                              (accept (getf rule :accept))
                              (legal-cards (call-br "BR-LEGAL-CARDS" hand (getf st :current-trick)))
                              (wrong-card
@@ -921,6 +921,32 @@ is done.  Returns the last state."
                     (equal (call-br "BR-PARSE-CARD" (cddr e))
                            (cdr (assoc (second e) (getf trick :plays)))))))
            (getf view :bot-script))))
+
+(defun academy-every-line (st)
+  "Every way North and South can play out the play part ST is in, trying each legal
+card at each of their turns.  Returns (LINES REFUSED UNHINTED): the finished states,
+the (trick seat code) cards the part refused, and the (trick seat) turns where the
+Hint named no legal card."
+  (let ((lines nil) (refused nil) (unhinted nil))
+    (labels ((walk (st)
+               (if (or (getf st :part-done?) (getf st :complete?))
+                   (push st lines)
+                   (let* ((turn (getf st :turn))
+                          (legal (call-br "BR-LEGAL-CARDS" (cdr (assoc turn (getf st :hands)))
+                                          (getf st :current-trick)))
+                          (trick (length (getf st :completed-tricks)))
+                          (hint (getf (call-br "BR-ACADEMY-HINT" st) :hint)))
+                     (unless (and (plusp (length (getf hint :msg)))
+                                  (member (call-br "BR-PARSE-CARD" (getf hint :code)) legal :test #'equal))
+                       (pushnew (list trick turn) unhinted :test #'equal))
+                     (dolist (c legal)
+                       (let* ((code (call-br "BR-CARD-CODE" c))
+                              (next (call-br "BR-ACADEMY-STEP-PLAY" st code)))
+                         (if (or (eq next st) (eq :warn (getf (getf next :feedback) :kind)))
+                             (pushnew (list trick turn code) refused :test #'equal)
+                             (walk next))))))))
+      (walk st))
+    (list lines refused unhinted)))
 
 (defun dummy-points (hand trump)
   "Short-suit points for HAND once a fit in TRUMP is found, as SAYC counts them for the
@@ -1025,6 +1051,26 @@ hand that will be dummy: void 5, singleton 3, doubleton 1 with four or more trum
                       tricks))
         (check "No-Trump deal: every card played is legal" (academy-play-legal? st3))
         (check "No-Trump deal: the computer seats play exactly their script" (academy-script-followed? nt-part st3)))
+      ;; Every line, not only the Hint's: with Hearts trump, losing 2♦ first and leading
+      ;; trumps first both take 3 tricks; in No-Trump every line takes none.
+      (destructuring-bind (lines refused unhinted) (academy-every-line st2-start)
+        (check "Hearts deal: every line North-South can play takes 3 tricks"
+               (and lines (every (lambda (s) (= 3 (getf s :ns-tricks))) lines)))
+        (check "Hearts deal: South may lead a Heart to trick 2 as well as 2♦"
+               (every (lambda (suit)
+                        (some (lambda (s)
+                                (let ((lead (first (getf (second (getf s :completed-tricks)) :plays))))
+                                  (and (eq :south (car lead)) (eq suit (car (cdr lead))))))
+                              lines))
+                      '(:diamonds :hearts)))
+        (check "Hearts deal: the only card refused is 2♦ in place of ruffing A♣"
+               (equal '((0 :south "D2")) refused))
+        (check "Hearts deal: at every turn of every line the Hint names a legal card" (null unhinted)))
+      (destructuring-bind (lines refused unhinted) (academy-every-line (call-br "BR-ACADEMY-NEXT-PART" st2))
+        (check "No-Trump deal: every line North-South can play takes no tricks"
+               (and lines (every (lambda (s) (zerop (getf s :ns-tricks))) lines)))
+        (check "No-Trump deal: no card is refused, and the Hint always names a legal card"
+               (and (null refused) (null unhinted))))
       (check "Lesson 4.3 completes after the points questions"
              (and (getf st4 :complete?) (eql 3 (getf st4 :part)))))
     ;; Saved progress: a browser's v1 list carries over by the renames table.
